@@ -18,4 +18,19 @@ public static class InquiryStatuses
         var value = status?.Trim().ToLowerInvariant();
         return value is not null && All.Contains(value) ? value : null;
     }
+
+    public static bool CanTransition(string? current, string? next)
+    {
+        var from = Normalize(current);
+        var to = Normalize(next);
+        if (from is null || to is null) return false;
+        if (from == to) return true;
+        return from switch
+        {
+            Pending => to is Contacted or Closed,
+            Contacted => to is Scheduled or Closed,
+            Scheduled => to is Contacted or Closed,
+            _ => false
+        };
+    }
 }

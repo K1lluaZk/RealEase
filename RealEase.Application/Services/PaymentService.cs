@@ -7,6 +7,8 @@ using RealEase.Application.Dtos.Payment;
 using RealEase.Domain.Entities;
 using RealEase.Infrastructure.Core;
 using RealEase.Infrastructure.Repositories;
+using RealEase.Domain.Models;
+using RealEase.Application.Dtos.Contract;
 
 namespace RealEase.Application.Services
 {
@@ -15,12 +17,14 @@ namespace RealEase.Application.Services
         private readonly ILogger<PaymentService> _logger;
         private readonly UnitOfWork _unitOfWork;
         private readonly PaymentRepository _paymentRepository;
+        private readonly ContractRepository _contractRepository;
 
-        public PaymentService(UnitOfWork unitOfWork, PaymentRepository paymentRepository, ILogger<PaymentService> logger)
+        public PaymentService(UnitOfWork unitOfWork, PaymentRepository paymentRepository, ContractRepository contractRepository, ILogger<PaymentService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;
             _paymentRepository = paymentRepository;
+            _contractRepository = contractRepository;
         }
 
         public async Task<List<PaymentDto>> GetAllPaymentsAsync(string? filter = null)
@@ -54,6 +58,14 @@ namespace RealEase.Application.Services
         public Task<bool> IsPaymentAssignedToAgentAsync(long paymentId, Guid agentId) =>
             _paymentRepository.BelongsToAgentAsync(paymentId, agentId);
 
+        public async Task<ContractBalanceDto?> GetContractBalanceAsync(long contractId)
+        {
+            var contract = await _contractRepository.GetSnapshotAsync(contractId);
+            if (contract is null) return null;
+            var paid = await _paymentRepository.GetCompletedTotalAsync(contractId);
+            return ContractBalanceDto.Calculate(contractId, contract.TotalAmount, paid);
+        }
+
         public async Task<PaymentDto?> GetPaymentByIdAsync(long id)
         {
             var payment = await _paymentRepository.GetByIdAsync(id);
@@ -64,9 +76,14 @@ namespace RealEase.Application.Services
 
         public async Task<long> AddPaymentAsync(PaymentDto dto)
         {
+            var status = PaymentStatuses.Normalize(dto.Status);
+            if (status is not (PaymentStatuses.Pending or PaymentStatuses.Completed))
+                throw new BusinessRuleException("Un pago nuevo debe estar pendiente o completado.");
             try
             {
                 await _unitOfWork.BeginTransactionAsync();
+
+                await ValidateLinkedContractAsync(dto);
 
                 var payment = new Payment
                 {
@@ -77,7 +94,7 @@ namespace RealEase.Application.Services
                         : DateTime.SpecifyKind(dto.PaymentDate, DateTimeKind.Utc),
                     Amount = dto.Amount,
                     PaymentMethod = dto.PaymentMethod,
-                    Status = dto.Status
+                    Status = status
                 };
 
                 await _paymentRepository.AddAsync(payment);
@@ -86,6 +103,11 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
 
                 return payment.Id;
+            }
+            catch (BusinessRuleException)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                throw;
             }
             catch (Exception exception)
             {
@@ -101,25 +123,42 @@ namespace RealEase.Application.Services
             {
                 await _unitOfWork.BeginTransactionAsync();
 
-                var payment = await _paymentRepository.GetByIdAsync(dto.Id);
+                var payment = await _paymentRepository.GetForUpdateAsync(dto.Id);
                 if (payment == null)
                 {
                     await _unitOfWork.RollbackTransactionAsync();
                     return false;
                 }
 
+                if (!PaymentStatuses.CanTransition(payment.Status, dto.Status))
+                    throw new BusinessRuleException("El cambio de estado del pago no está permitido.");
+
+                await ValidateLinkedContractAsync(dto, dto.Id);
+
+                if (PaymentStatuses.Normalize(payment.Status) != PaymentStatuses.Pending &&
+                    (payment.ContractId != dto.ContractId || payment.TenantId != dto.TenantId ||
+                     payment.Amount != dto.Amount || payment.PaymentMethod != dto.PaymentMethod ||
+                     (dto.PaymentDate != default && payment.PaymentDate.Date != dto.PaymentDate.Date)))
+                    throw new BusinessRuleException("Los datos de un pago procesado no se pueden modificar.", true);
+
                 payment.ContractId = dto.ContractId;
                 payment.TenantId = dto.TenantId;
-                payment.PaymentDate = DateTime.SpecifyKind(dto.PaymentDate, DateTimeKind.Utc);
+                if (dto.PaymentDate != default && PaymentStatuses.Normalize(payment.Status) == PaymentStatuses.Pending)
+                    payment.PaymentDate = DateTime.SpecifyKind(dto.PaymentDate, DateTimeKind.Utc);
                 payment.Amount = dto.Amount;
                 payment.PaymentMethod = dto.PaymentMethod;
-                payment.Status = dto.Status;
+                payment.Status = PaymentStatuses.Normalize(dto.Status);
 
                 _paymentRepository.Update(payment);
 
                 await _unitOfWork.CompleteAsync();
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
+            }
+            catch (BusinessRuleException)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                throw;
             }
             catch (Exception exception)
             {
@@ -135,18 +174,26 @@ namespace RealEase.Application.Services
             {
                 await _unitOfWork.BeginTransactionAsync();
 
-                var payment = await _paymentRepository.GetByIdAsync(id);
+                var payment = await _paymentRepository.GetForUpdateAsync(id);
                 if (payment == null)
                 {
                     await _unitOfWork.RollbackTransactionAsync();
                     return false;
                 }
 
+                if (PaymentStatuses.Normalize(payment.Status) != PaymentStatuses.Pending)
+                    throw new BusinessRuleException("Solo se pueden eliminar pagos pendientes.", true);
+
                 _paymentRepository.Remove(payment);
 
                 await _unitOfWork.CompleteAsync();
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
+            }
+            catch (BusinessRuleException)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                throw;
             }
             catch (Exception exception)
             {
@@ -182,5 +229,23 @@ namespace RealEase.Application.Services
             PaymentMethod = payment.PaymentMethod,
             Status = payment.Status ?? string.Empty
         };
+
+        private async Task ValidateLinkedContractAsync(PaymentDto dto, long? excludeId = null)
+        {
+            if (!dto.ContractId.HasValue) return;
+            var contract = await _contractRepository.GetForUpdateAsync(dto.ContractId.Value);
+            if (contract is null || contract.ClientId != dto.TenantId)
+                throw new BusinessRuleException("El contrato no existe o pertenece a otro cliente.");
+            if (ContractStatuses.Normalize(contract.Status) == ContractStatuses.Cancelled &&
+                PaymentStatuses.Normalize(dto.Status) != PaymentStatuses.Refunded)
+                throw new BusinessRuleException("No se pueden registrar pagos para un contrato cancelado.", true);
+
+            if (PaymentStatuses.Normalize(dto.Status) == PaymentStatuses.Completed)
+            {
+                var paid = await _paymentRepository.GetCompletedTotalAsync(contract.Id, excludeId);
+                if (dto.Amount > contract.TotalAmount - paid)
+                    throw new BusinessRuleException("El pago supera el saldo pendiente del contrato.", true);
+            }
+        }
     }
 }

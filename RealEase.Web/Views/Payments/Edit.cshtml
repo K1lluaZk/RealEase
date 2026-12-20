@@ -1,4 +1,5 @@
 @using RealEase.Domain.Entities
+@using RealEase.Domain.Models
 @model Payment
 
 @{
@@ -25,7 +26,14 @@
             <div class="col-md-6"><label for="paymentDateInput" class="form-label">Fecha y hora</label><input id="paymentDateInput" type="datetime-local" class="form-control" value="@Model.PaymentDate.ToLocalTime().ToString("yyyy-MM-ddTHH:mm")" required /></div>
             <div class="col-md-6"><label for="amountInput" class="form-label">Monto</label><div class="input-group"><span class="input-group-text">$</span><input id="amountInput" type="number" min="0" step="0.01" class="form-control" value="@Model.Amount" required /></div></div>
             <div class="col-md-6"><label for="paymentMethodInput" class="form-label">Método de pago</label><input id="paymentMethodInput" class="form-control" value="@Model.PaymentMethod" required /></div>
-            <div class="col-md-6"><label for="statusInput" class="form-label">Estado</label><input id="statusInput" class="form-control" value="@Model.Status" required /></div>
+            <div class="col-md-6"><label for="statusInput" class="form-label">Estado</label>
+                <select id="statusInput" class="form-select" required>
+                    @foreach (var status in new[] { PaymentStatuses.Pending, PaymentStatuses.Completed, PaymentStatuses.Failed, PaymentStatuses.Refunded }.Where(status => PaymentStatuses.CanTransition(Model.Status, status)))
+                    {
+                        <option value="@status" selected="@(PaymentStatuses.Normalize(Model.Status) == status)">@status</option>
+                    }
+                </select>
+            </div>
         </div>
         <div class="form-surface-actions"><a asp-action="Index" class="btn btn-light">Cancelar</a><button type="submit" class="btn btn-realease"><i class="bi bi-check2-circle"></i> Guardar cambios</button></div>
     </form>

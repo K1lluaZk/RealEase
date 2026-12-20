@@ -5,6 +5,9 @@ using RealEase.Web.Services;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Domain.Models;
 using RealEase.Web.ViewsModels;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using System.Net;
 
 namespace RealEase.Web.Controllers
 {
@@ -108,6 +111,12 @@ namespace RealEase.Web.Controllers
                     Clients = options.Clients,
                     Properties = options.Properties
                 };
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                _logger.LogInformation("La API rechazó la sesión al cargar el formulario de contrato.");
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return RedirectToAction("Login", "Account", new { returnUrl = Url.Action(nameof(Create), "Contracts") });
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {

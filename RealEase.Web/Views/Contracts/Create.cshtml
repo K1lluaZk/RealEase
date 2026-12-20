@@ -58,14 +58,6 @@
                             <span class="contract-help text-danger">No hay propiedades de alquiler disponibles.</span>
                         }
                     </div>
-                    @if (isAdmin)
-                    {
-                        <div class="contract-field full">
-                            <label for="agentIdInput">Agente <span class="text-secondary fw-normal">(opcional)</span></label>
-                            <input class="form-control" id="agentIdInput" placeholder="UUID del agente" />
-                            <span class="contract-help">Déjalo vacío si aún no hay un agente asignado.</span>
-                        </div>
-                    }
                 </div>
             </section>
             <section class="contract-section" aria-labelledby="datesHeading">
@@ -100,9 +92,6 @@
                         {
                             <select class="form-select" id="statusInput" required>
                                 <option value="Pending" selected>Pendiente</option>
-                                <option value="Active">Activo</option>
-                                <option value="Signed">Firmado</option>
-                                <option value="Cancelled">Cancelado</option>
                             </select>
                         }
                         else

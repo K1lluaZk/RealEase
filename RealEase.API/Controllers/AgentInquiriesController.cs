@@ -63,6 +63,7 @@ public sealed class AgentInquiriesController(AgentInquiryService inquiryService)
             InquiryUpdateResult.Updated => NoContent(),
             InquiryUpdateResult.NotFound => NotFound("Solicitud no encontrada."),
             InquiryUpdateResult.Forbidden => Forbid(),
+            InquiryUpdateResult.InvalidTransition => Conflict("El cambio de estado de la solicitud no está permitido."),
             _ => BadRequest($"Estado no válido. Usa: {string.Join(", ", InquiryStatuses.All)}.")
         };
     }

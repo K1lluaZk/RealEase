@@ -11,7 +11,8 @@ public enum InquiryUpdateResult
     Updated,
     NotFound,
     Forbidden,
-    InvalidStatus
+    InvalidStatus,
+    InvalidTransition
 }
 
 public sealed class AgentInquiryService(RealEaseDbContext dbContext)
@@ -148,6 +149,9 @@ public sealed class AgentInquiryService(RealEaseDbContext dbContext)
 
         if (agentId.HasValue && inquiry.AgentId != agentId.Value)
             return InquiryUpdateResult.Forbidden;
+
+        if (!InquiryStatuses.CanTransition(inquiry.Status, normalizedStatus))
+            return InquiryUpdateResult.InvalidTransition;
 
         inquiry.Status = normalizedStatus;
         await dbContext.SaveChangesAsync(cancellationToken);

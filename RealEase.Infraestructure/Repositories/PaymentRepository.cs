@@ -24,6 +24,13 @@ namespace RealEase.Infrastructure.Repositories
         public Task<List<Payment>> GetByTenantIdAsync(Guid tenantId) =>
             _dbSet.AsNoTracking().Where(payment => payment.TenantId == tenantId).ToListAsync();
 
+        public async Task<decimal> GetCompletedTotalAsync(long contractId, long? excludeId = null) =>
+            await _dbSet.AsNoTracking()
+                .Where(payment => payment.ContractId == contractId &&
+                    (excludeId == null || payment.Id != excludeId) &&
+                    payment.Status != null && payment.Status.ToLower() == "completed")
+                .SumAsync(payment => (decimal?)payment.Amount) ?? 0m;
+
         public Task<List<Payment>> GetByAgentIdAsync(Guid agentId) =>
             (from payment in _context.Payments.AsNoTracking()
              join contract in _context.Contracts.AsNoTracking() on payment.ContractId equals (long?)contract.Id
@@ -40,6 +47,10 @@ namespace RealEase.Infrastructure.Repositories
         {
             return await _dbSet.FirstOrDefaultAsync(p => p.Id == id);
         }
+
+        public async Task<Payment?> GetForUpdateAsync(long id) =>
+            (await _dbSet.FromSqlInterpolated($"SELECT * FROM payments WHERE id = {id} FOR UPDATE")
+                .ToListAsync()).SingleOrDefault();
 
         public async Task<Payment> CreateAsync(Payment payment)
         {

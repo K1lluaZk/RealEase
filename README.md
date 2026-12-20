@@ -15,7 +15,7 @@ RealEase is a comprehensive real estate management platform that simplifies the 
 
 ## Tech Stack
 
-- **Language:** C# (.NET 10)
+- **Language:** C# (.NET 11)
 - **Backend:** ASP.NET Core Web API (`RealEase.API`)
 - **Frontend:** ASP.NET Core MVC with Razor views and Bootstrap 5 (`RealEase.Web`)
 - **Database:** PostgreSQL hosted on Supabase, accessed with EF Core + Npgsql
