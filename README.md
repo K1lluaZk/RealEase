@@ -15,28 +15,46 @@ RealEase is a comprehensive real estate management platform that simplifies the 
 
 ## Tech Stack
 
-### Language: C#
-
-### Frontend: HTML, CSS, JavaScript
-
-### Backend: ASP.NET Core
-
-### Database: SQL Server
+- **Language:** C# (.NET 10)
+- **Backend:** ASP.NET Core Web API (`RealEase.API`)
+- **Frontend:** ASP.NET Core MVC with Razor views and Bootstrap 5 (`RealEase.Web`)
+- **Database:** PostgreSQL hosted on Supabase, accessed with EF Core + Npgsql
+- **Authentication:** Supabase Auth
 
 ## Installation and Usage
 
-1- Clone the repository:
-  git clone https://github.com/1MarioSR/RealEase.git
-  
-2- Open the solution in Visual Studio.  
+1. Clone the repository:
 
-3 - Restore the NuGet packages.
+   ```bash
+   git clone https://github.com/K1lluaZk/RealEase.git
+   ```
 
-4 - Configure the database connection string in appsettings.json.
+2. Configure secrets with [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) (recommended) or with a local `appsettings.Development.json`, which is ignored by git. Copy `appsettings.Development.example.json` in each project as a starting point.
 
-5 - dotnet ef database update
+   ```bash
+   cd RealEase.API
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=<host>;Port=5432;Database=postgres;Username=<user>;Password=<password>;SSL Mode=Require"
+   dotnet user-secrets set "Supabase:Url" "https://<project>.supabase.co"
+   dotnet user-secrets set "Supabase:Key" "<anon/publishable key>"
 
-6 - dotnet run
+   cd ../RealEase.Web
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<same connection string>"
+   ```
+
+3. Apply the marketplace changes to the existing Supabase database (see *Public property browsing* below).
+
+4. Run both projects (API on `http://localhost:5035`, Web on `http://localhost:5259`). In VS Code use the **Iniciar Todo (API + Web)** launch configuration; in Visual Studio start both projects.
+
+> **Note:** the EF Core migrations only contain the marketplace changes. The base tables (`users`, `properties`, `visits`, `contracts`, `payments`) already exist in Supabase and are not created by `dotnet ef database update`.
+
+### Docker
+
+```bash
+docker build -t realease-api .
+docker build -f Dockerfile.web -t realease-web .
+```
+
+Pass the configuration as environment variables (`ConnectionStrings__DefaultConnection`, `Supabase__Url`, `Supabase__Key` for the API; `ConnectionStrings__DefaultConnection` and `Api__BaseUrl` for the Web app). The API exposes `GET /health` for health checks.
 
 ## API Documentation (Preview)
 
@@ -49,7 +67,7 @@ Sign-in uses the existing Supabase Auth account. The Web app keeps the session i
 The application maps the existing stored roles to its access roles without changing the database enum:
 
 - `guest` → `client`: browse properties, schedule visits, and view their own visits, contracts, and payments.
-- `host` → `agent`: manage visits for properties they own and contracts assigned to them; agents cannot delete contracts or change contract approval status.
+- `host` → `agent`: publish and manage their own properties, manage visits for those properties, handle the inquiries assigned to them, and manage contracts assigned to them; agents cannot delete contracts or change contract approval status.
 - `administrator` → `admin`: manage all records and assign supported roles.
 
 Accounts must already exist in Supabase Auth and have a matching active user profile. Provision the first administrator through a trusted administrative process; the public login does not create accounts or grant roles. Contract approval remains restricted until a trusted payment-verification flow is implemented.
@@ -64,23 +82,44 @@ The customer pages separate properties for sale from rentals. Apply the additive
 
 ## Endpoints
 
-GET /api/users
-Returns a list of all user.
+Swagger UI is available at `/swagger` in Development. Use **Authorize** with the access token returned by `POST /api/Auth/login` to call protected endpoints.
 
-GET /api/users/{id}
-Returns the details of a specific user.
+| Area | Endpoints | Access |
+| --- | --- | --- |
+| Auth | `POST /api/Auth/login` | Public |
+| Properties | `GET /api/Properties`, `GET /api/Properties/{id}`, `GET /api/Properties/filter` | Public |
+| Properties | `GET /api/Properties/mine` | Agent |
+| Properties | `GET /api/Properties/manage`, `GET /api/Properties/manage/{id}` | Admin (agents: only their own by id) |
+| Properties | `POST`, `PUT`, `DELETE /api/Properties` | Admin, or an agent for their own properties |
+| Agent inquiries | `POST /api/AgentInquiries` | Public (rate limited) |
+| Agent inquiries | `GET /api/AgentInquiries?status=`, `PUT /api/AgentInquiries/{id}/status` | Agent (own inquiries) or Admin |
+| Visits | `GET`, `GET /{id}`, `GET /filter`, `POST`, `PUT`, `DELETE /api/Visits` | By role (see *Authentication and roles*) |
+| Contracts | `GET`, `GET /{id}`, `GET /clients`, `POST`, `PUT`, `DELETE /api/Contracts` | By role |
+| Payments | `GET`, `GET /{id}`, `POST`, `PUT`, `DELETE /api/Payments` | Read by role, write Admin |
+| Users | `GET`, `GET /{id}`, `GET /filter`, `POST`, `PUT`, `DELETE /api/Users` | Admin |
 
-POST /api/users
-Creates a new user.
+Allowed statuses:
 
-PUT /api/users/{id}
-Updates a user listing.
+- Inquiries: `pending`, `contacted`, `scheduled`, `closed`.
+- Visits: `pending`, `confirmed`, `completed`, `cancelled`. Visits must be in the future and at least one hour apart from other active visits to the same property.
 
-DELETE /api/users/{id}
-Deletes a user.
+## Local database and diagnostics
 
-GET /api/users/filter
-filters for fields
+Configure `ConnectionStrings:DefaultConnection` using .NET User Secrets for both
+RealEase.API and RealEase.Web in Development. Use the connection details shown
+in your Supabase dashboard. If you need to override the port without changing
+the connection string, set `Database:PortOverride` in development configuration
+or `Database__PortOverride` in the environment. The local development files
+use port 6543 for the transaction pooler. Remove the override when using a
+different connection mode.
+
+The API exposes `/health` for liveness and `/health/ready` for PostgreSQL
+connectivity. Login logs include separate timings for Supabase Auth and the
+local user lookup. Avoid committing credentials and rotate any that have
+previously been shared.
+
+Run `dotnet test RealEase.sln` to execute the automated tests. CI also runs
+code analyzers and builds the solution.
 
 ## Contributing
 
@@ -93,10 +132,6 @@ Contributions are welcome! If you’d like to help improve RealEase, please:
 3 - Make your changes and test them.
 
 4 - Open a pull request with a clear explanation.
-
-## Screenshot
-
-
 
 ## License
 This project is licensed under the MIT License. See the LICENSE file for details.

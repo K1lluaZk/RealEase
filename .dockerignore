@@ -1,0 +1,15 @@
+# Evita enviar al contexto de Docker binarios, cachés y credenciales locales.
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/*.user
+**/appsettings.Development.json
+**/secrets.json
+**/node_modules/
+.git/
+.gitignore
+Dockerfile*
+.dockerignore
+*.md
+dotnet

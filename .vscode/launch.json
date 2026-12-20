@@ -7,7 +7,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build-api",
-      "program": "${workspaceFolder}/RealEase.API/bin/Debug/net8.0/RealEase.API.dll",
+      "program": "${workspaceFolder}/RealEase.API/bin/Debug/net10.0/RealEase.API.dll",
       "args": [],
       "cwd": "${workspaceFolder}/RealEase.API",
       "stopAtEntry": false,
@@ -17,7 +17,9 @@
         "uriFormat": "%s/swagger"
       },
       "env": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5035",
+        "DOTNET_ROLL_FORWARD": "Major"
       }
     },
     {
@@ -25,7 +27,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build-web",
-      "program": "${workspaceFolder}/RealEase.Web/bin/Debug/net8.0/RealEase.Web.dll",
+      "program": "${workspaceFolder}/RealEase.Web/bin/Debug/net10.0/RealEase.Web.dll",
       "args": [],
       "cwd": "${workspaceFolder}/RealEase.Web",
       "stopAtEntry": false,
@@ -34,7 +36,10 @@
         "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
       },
       "env": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:7146",
+        "Api__BaseUrl": "http://localhost:5035/",
+        "DOTNET_ROLL_FORWARD": "Major"
       }
     }
   ],
