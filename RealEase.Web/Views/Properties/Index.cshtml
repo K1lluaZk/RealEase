@@ -6,8 +6,8 @@
 }
 
 <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
-    <div><h1 class="h2 mb-1">Propiedades</h1><p class="text-secondary mb-0">Catálogo conectado a la API de RealEase.</p></div>
-    @if (User.IsInRole(UserRoles.Admin))
+    <div><h1 class="h2 mb-1">@(User.IsInRole(UserRoles.Admin) ? "Propiedades" : "Mis propiedades")</h1><p class="text-secondary mb-0">Catálogo conectado a la API de RealEase.</p></div>
+    @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
     {
         <a asp-action="Create" class="btn btn-success">＋ Nueva propiedad</a>
     }
@@ -49,7 +49,7 @@ else
                             <strong>@(price?.ToString("C0") ?? "Consultar precio") @if (!isSale && price.HasValue) { <span class="small text-secondary fw-normal">/ noche</span> }</strong>
                             <div class="d-flex gap-2">
                                 <a asp-action="Details" asp-route-id="@property.Id" class="btn btn-sm btn-outline-secondary">Ver</a>
-                                @if (User.IsInRole(UserRoles.Admin))
+                                @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
                                 {
                                     <a asp-action="Edit" asp-route-id="@property.Id" class="btn btn-sm btn-outline-primary">Editar</a>
                                     <form asp-action="DeleteFromApi" asp-route-id="@property.Id" method="post" onsubmit="return confirm('¿Eliminar esta propiedad?');"><button class="btn btn-sm btn-outline-danger">Eliminar</button></form>

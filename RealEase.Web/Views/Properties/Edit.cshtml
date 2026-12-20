@@ -3,6 +3,7 @@
 
 @{
     ViewData["Title"] = "Editar Propiedad";
+    var isAdmin = User.IsInRole(RealEase.Domain.Models.UserRoles.Admin);
 }
 
 <section class="edit-page edit-page--property">
@@ -93,11 +94,14 @@
                     </div>
                 </div>
             </div>
-            <div class="col-12">
-                <label asp-for="OwnerId" class="form-label">ID del dueño</label>
-                <input asp-for="OwnerId" type="text" class="form-control" id="ownerIdInput" value="@Model.OwnerId" placeholder="UUID del usuario" />
-                <span asp-validation-for="OwnerId" class="text-danger small"></span>
-            </div>
+            @if (isAdmin)
+            {
+                <div class="col-12">
+                    <label asp-for="OwnerId" class="form-label">ID del agente dueño</label>
+                    <input asp-for="OwnerId" type="text" class="form-control" id="ownerIdInput" value="@Model.OwnerId" placeholder="UUID del agente" />
+                    <span asp-validation-for="OwnerId" class="text-danger small"></span>
+                </div>
+            }
         </div>
 
         <div class="form-surface-actions">
@@ -133,7 +137,7 @@
                     Bathrooms: parseInt($('#bathroomsInput').val()) || 1,
                     PropertyType: $('#propertyTypeInput').val(),
                     Status: $('#statusInput').val(),
-                    OwnerId: $('#ownerIdInput').val() || null
+                    OwnerId: $('#ownerIdInput').length ? ($('#ownerIdInput').val() || null) : null
                 };
 
                 $.ajax({
@@ -144,11 +148,10 @@
                     data: JSON.stringify(updatedProperty),
                     success: function () {
                         alert('¡Propiedad actualizada de manera correcta!');
-                        window.location.href = '/Properties';
+                        window.location.href = '@Url.Action("Index")';
                     },
-                    error: function (error) {
-                        console.log('Error detectado:', error);
-                        alert('Ocurrió un inconveniente al intentar actualizar el registro.');
+                    error: function (xhr) {
+                        alert(xhr.responseText || 'Ocurrió un inconveniente al intentar actualizar el registro.');
                     }
                 });
             });
