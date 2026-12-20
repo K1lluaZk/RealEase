@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, "feature/**", "fix/**", "hotfix/**", "release/**"]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restaurar dependencias
+        run: dotnet restore RealEase.sln
+      - name: Analizar código
+        run: dotnet format analyzers RealEase.sln --verify-no-changes --severity error --no-restore
+      - name: Compilar
+        run: dotnet build RealEase.sln --configuration Release --no-restore
+      - name: Ejecutar pruebas
+        run: dotnet test RealEase.sln --configuration Release --no-build --no-restore
