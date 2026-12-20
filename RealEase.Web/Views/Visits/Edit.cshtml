@@ -34,7 +34,13 @@
             </div>
             <div class="col-md-6">
                 <label asp-for="Status" class="form-label">Estado</label>
-                <input class="form-control" id="statusInput" name="Status" value="@Model.Status" placeholder="Ej. Programada" required />
+                @{ var currentStatus = RealEase.Domain.Models.VisitStatuses.Normalize(Model.Status) ?? RealEase.Domain.Models.VisitStatuses.Pending; }
+                <select class="form-select" id="statusInput" name="Status" required>
+                    <option value="pending" selected="@(currentStatus == "pending")">Pendiente</option>
+                    <option value="confirmed" selected="@(currentStatus == "confirmed")">Confirmada</option>
+                    <option value="completed" selected="@(currentStatus == "completed")">Completada</option>
+                    <option value="cancelled" selected="@(currentStatus == "cancelled")">Cancelada</option>
+                </select>
             </div>
             <div class="col-12">
                 <label asp-for="Notes" class="form-label">Notas <span class="text-secondary">(opcional)</span></label>
@@ -78,12 +84,10 @@
                     contentType: 'application/json',
                     data: JSON.stringify(updatedVisit),
                     success: function () {
-                        alert('Visit updated successfully');
-                        window.location.href = '/Visits';
+                        window.location.href = '@Url.Action("Index", "Visits")';
                     },
-                    error: function (error) {
-                        console.log('Error:', error);
-                        alert('An error occurred while updating the visit.');
+                    error: function (xhr) {
+                        alert(xhr.responseText || 'Ocurrió un error al actualizar la visita.');
                     }
                 });
             });

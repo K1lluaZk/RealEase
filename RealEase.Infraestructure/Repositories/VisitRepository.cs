@@ -20,6 +20,33 @@ namespace RealEase.Infrastructure.Repositories
             return await _dbSet.ToListAsync();
         }
 
+        public Task<List<Visit>> GetByUserIdAsync(Guid userId) =>
+            _dbSet.AsNoTracking().Where(visit => visit.UserId == userId).ToListAsync();
+
+        // La transacción debe estar abierta. Los identificadores negativos se reservan para visitas.
+        public Task LockScheduleAsync(long propertyId) =>
+            _context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({-propertyId})");
+
+        public Task<List<Visit>> GetByPropertyOwnerIdAsync(Guid ownerId) =>
+            (from visit in _context.Visits.AsNoTracking()
+             join property in _context.Properties.AsNoTracking() on visit.PropertyId equals property.Id
+             where property.OwnerId == ownerId
+             select visit).ToListAsync();
+
+        /// <summary>
+        /// Indica si ya hay una visita activa para la misma propiedad a menos de <paramref name="window"/> de la fecha dada.
+        /// </summary>
+        public Task<bool> HasConflictAsync(long propertyId, DateTime visitDate, TimeSpan window, long? excludeVisitId = null)
+        {
+            var from = visitDate - window;
+            var to = visitDate + window;
+            return _dbSet.AsNoTracking().AnyAsync(visit =>
+                visit.PropertyId == propertyId &&
+                (excludeVisitId == null || visit.Id != excludeVisitId) &&
+                (visit.Status == null || visit.Status.ToLower() != "cancelled") &&
+                visit.VisitDate > from && visit.VisitDate < to);
+        }
+
         public override async Task<Visit?> GetByIdAsync(long id)
         {
             return await _dbSet.FirstOrDefaultAsync(v => v.Id == id);
@@ -28,7 +55,6 @@ namespace RealEase.Infrastructure.Repositories
         public async Task<Visit> CreateAsync(Visit visit)
         {
             await _dbSet.AddAsync(visit);
-            await _context.SaveChangesAsync();
             return visit;
         }
 
@@ -36,15 +62,14 @@ namespace RealEase.Infrastructure.Repositories
         {
             var existingVisit = await GetByIdAsync(visit.Id);
             _context.Entry(existingVisit!).CurrentValues.SetValues(visit);
-            await _context.SaveChangesAsync();
             return existingVisit!;
         }
 
         public async Task<bool> DeleteAsync(long id)
         {
             var visit = await GetByIdAsync(id);
-            _dbSet.Remove(visit!);
-            await _context.SaveChangesAsync();
+            if (visit == null) return false;
+            _dbSet.Remove(visit);
             return true;
         }
 

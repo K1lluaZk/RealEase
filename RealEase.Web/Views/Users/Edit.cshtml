@@ -3,6 +3,8 @@
 
 @{
     ViewData["Title"] = "Editar Usuario";
+    // La base guarda guest/host/administrator; se normaliza para preseleccionar el rol correcto.
+    var currentRole = RealEase.Domain.Models.UserRoles.Normalize(Model.Role) ?? RealEase.Domain.Models.UserRoles.Client;
 }
 
 <section class="edit-page edit-page--user">
@@ -43,10 +45,10 @@
             </div>
             <div class="col-md-6">
                 <label asp-for="Role" class="form-label">Rol</label>
-                <select asp-for="Role" class="form-select" id="roleInput" required>
-                    <option value="client">Cliente</option>
-                    <option value="agent">Agente</option>
-                    <option value="admin">Administrador</option>
+                <select name="Role" class="form-select" id="roleInput" required>
+                    <option value="client" selected="@(currentRole == "client")">Cliente</option>
+                    <option value="agent" selected="@(currentRole == "agent")">Agente</option>
+                    <option value="admin" selected="@(currentRole == "admin")">Administrador</option>
                 </select>
                 <span asp-validation-for="Role" class="text-danger small"></span>
             </div>
@@ -106,9 +108,8 @@
                         alert('¡Los datos del usuario se actualizaron correctamente!');
                         window.location.href = '/Users';
                     },
-                    error: function (error) {
-                        console.log('Error detectado en la actualización:', error);
-                        alert('No se pudieron salvar los cambios. Revisa la consola para más detalles.');
+                    error: function (xhr) {
+                        alert(xhr.responseText || 'No se pudieron guardar los cambios.');
                     }
                 });
             });

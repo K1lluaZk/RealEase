@@ -12,6 +12,10 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/RealEase.Web.styles.css" asp-append-version="true" />
+    @if (string.Equals(ViewContext.RouteData.Values["controller"]?.ToString(), "Contracts", StringComparison.OrdinalIgnoreCase))
+    {
+        <link rel="stylesheet" href="~/css/contracts.css" asp-append-version="true" />
+    }
 </head>
 <body class="re-body">
     <header class="sticky-top">
@@ -103,6 +107,14 @@
                                             <i class="bi bi-credit-card-fill text-info me-2"></i> Historial de Pagos
                                         </a>
                                     </li>
+                                    @if (isAgent && !isAdmin)
+                                    {
+                                        <li>
+                                            <a class="dropdown-item rounded-3 py-2" asp-controller="Properties" asp-action="Index">
+                                                <i class="bi bi-building me-2 text-dark"></i> Mis propiedades
+                                            </a>
+                                        </li>
+                                    }
                                     @if (isAdmin)
                                     {
                                         <li><hr class="dropdown-divider"></li>

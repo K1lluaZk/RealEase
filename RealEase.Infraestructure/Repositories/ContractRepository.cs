@@ -22,14 +22,18 @@ namespace RealEase.Infrastructure.Repositories
 
         public override async Task<Contract?> GetByIdAsync(long id)
         {
-            return await _dbSet.FirstOrDefaultAsync(c => c.Id == id)
-                   ?? throw new ContractException("Contrato no encontrado.");
+            return await _dbSet.FirstOrDefaultAsync(c => c.Id == id);
         }
+
+        public Task<List<Contract>> GetByClientIdAsync(Guid clientId) =>
+            _dbSet.AsNoTracking().Where(contract => contract.ClientId == clientId).ToListAsync();
+
+        public Task<List<Contract>> GetByAgentIdAsync(Guid agentId) =>
+            _dbSet.AsNoTracking().Where(contract => contract.AgentId == agentId).ToListAsync();
 
         public async Task<Contract> CreateAsync(Contract contract)
         {
             await _dbSet.AddAsync(contract);
-            await _context.SaveChangesAsync();
             return contract;
         }
 
@@ -37,7 +41,6 @@ namespace RealEase.Infrastructure.Repositories
         {
             var existingContract = await GetByIdAsync(contract.Id);
             _context.Entry(existingContract!).CurrentValues.SetValues(contract);
-            await _context.SaveChangesAsync();
             return existingContract!;
         }
 
@@ -47,7 +50,6 @@ namespace RealEase.Infrastructure.Repositories
             if (contract == null) return false;
 
             _dbSet.Remove(contract);
-            await _context.SaveChangesAsync();
             return true;
         }
 

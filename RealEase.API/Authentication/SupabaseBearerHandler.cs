@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Npgsql;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -65,7 +66,8 @@ public sealed class SupabaseBearerHandler(
         {
             throw;
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or OperationCanceledException or NpgsqlException ||
+            exception is InvalidOperationException { InnerException: NpgsqlException or TimeoutException })
         {
             Logger.LogWarning(exception, "Supabase bearer token validation failed.");
             return AuthenticateResult.Fail("Unable to validate the access token.");

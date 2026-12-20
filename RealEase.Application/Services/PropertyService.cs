@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RealEase.Application.Dtos.Property;
 using RealEase.Domain.Entities;
 using RealEase.Infrastructure.Core;
@@ -7,11 +8,13 @@ namespace RealEase.Application.Services
 {
     public class PropertyService
     {
+        private readonly ILogger<PropertyService> _logger;
         private readonly UnitOfWork _unitOfWork;
         private readonly PropertyRepository _propertyRepository;
 
-        public PropertyService(UnitOfWork unitOfWork, PropertyRepository propertyRepository)
+        public PropertyService(UnitOfWork unitOfWork, PropertyRepository propertyRepository, ILogger<PropertyService> logger)
         {
+            _logger = logger;
             _unitOfWork = unitOfWork;
             _propertyRepository = propertyRepository;
         }
@@ -21,6 +24,18 @@ namespace RealEase.Application.Services
             var properties = await _propertyRepository.GetAllAsync();
             return properties.Select(ToDto).ToList();
         }
+
+        public async Task<List<PropertyDto>> GetPublicListingsAsync() =>
+            (await _propertyRepository.GetPublicListingsAsync()).Select(ToDto).ToList();
+
+        public async Task<PropertyDto?> GetPublicListingByIdAsync(long id)
+        {
+            var property = await _propertyRepository.GetPublicListingByIdAsync(id);
+            return property is null ? null : ToDto(property);
+        }
+
+        public async Task<List<PropertyDto>> GetPropertiesForOwnerAsync(Guid ownerId) =>
+            (await _propertyRepository.GetByOwnerIdAsync(ownerId)).Select(ToDto).ToList();
 
         public async Task<PropertyDto?> GetPropertyByIdAsync(long id)
         {
@@ -58,8 +73,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return property.Id;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en PropertyService.AddPropertyAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return 0;
             }
@@ -98,8 +114,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en PropertyService.UpdatePropertyAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }
@@ -122,8 +139,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en PropertyService.DeletePropertyAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }

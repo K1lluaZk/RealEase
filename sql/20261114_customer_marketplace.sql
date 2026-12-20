@@ -14,13 +14,36 @@ CREATE TABLE IF NOT EXISTS public.agent_inquiries (
     email text NOT NULL,
     phone_number text NOT NULL,
     location text NOT NULL,
-    intent text NOT NULL CHECK (intent IN ('rent', 'sell')),
+    intent text NOT NULL CONSTRAINT ck_agent_inquiries_intent CHECK (intent IN ('rent', 'sell')),
     message text,
-    property_id bigint REFERENCES public.properties(id) ON DELETE SET NULL,
-    agent_id uuid REFERENCES public.users(id) ON DELETE SET NULL,
+    property_id bigint CONSTRAINT fk_agent_inquiries_properties_property_id REFERENCES public.properties(id) ON DELETE SET NULL,
+    agent_id uuid CONSTRAINT fk_agent_inquiries_users_agent_id REFERENCES public.users(id) ON DELETE SET NULL,
     status text NOT NULL DEFAULT 'pending',
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS ix_agent_inquiries_agent_id_created_at
     ON public.agent_inquiries (agent_id, created_at);
+
+ALTER TABLE public.agent_inquiries
+    ALTER COLUMN status SET DEFAULT 'pending';
+
+-- Keep these constraints aligned with the EF migration. Add them conditionally so
+-- this script also repairs databases where the table was created by EF first.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.agent_inquiries'::regclass AND conname IN ('ck_agent_inquiries_intent', 'agent_inquiries_intent_check')) THEN
+        ALTER TABLE public.agent_inquiries
+            ADD CONSTRAINT ck_agent_inquiries_intent CHECK (intent IN ('rent', 'sell'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.agent_inquiries'::regclass AND conname IN ('fk_agent_inquiries_properties_property_id', 'agent_inquiries_property_id_fkey')) THEN
+        ALTER TABLE public.agent_inquiries
+            ADD CONSTRAINT fk_agent_inquiries_properties_property_id
+            FOREIGN KEY (property_id) REFERENCES public.properties(id) ON DELETE SET NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.agent_inquiries'::regclass AND conname IN ('fk_agent_inquiries_users_agent_id', 'agent_inquiries_agent_id_fkey')) THEN
+        ALTER TABLE public.agent_inquiries
+            ADD CONSTRAINT fk_agent_inquiries_users_agent_id
+            FOREIGN KEY (agent_id) REFERENCES public.users(id) ON DELETE SET NULL;
+    END IF;
+END $$;

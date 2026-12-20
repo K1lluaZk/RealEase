@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using RealEase.Application.Dtos.AgentInquiry;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Application.Dtos.Payment;
 using RealEase.Application.Dtos.Property;
@@ -6,15 +7,29 @@ using RealEase.Application.Dtos.Visit;
 
 namespace RealEase.Web.Services;
 
-public sealed class RealEaseApiClient(HttpClient httpClient)
+public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory? clientFactory = null)
 {
+    public async Task<ContractFormOptionsDto> GetContractFormOptionsAsync(CancellationToken cancellationToken = default)
+    {
+        using var client = clientFactory?.CreateClient("ContractForm")
+            ?? throw new InvalidOperationException("ContractForm HTTP client is not configured.");
+        return await client.GetFromJsonAsync<ContractFormOptionsDto>("api/Contracts/form-options", cancellationToken)
+            ?? throw new InvalidOperationException("The API returned empty contract options.");
+    }
     public Task<PropertyDto?> GetPropertyAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PropertyDto>($"api/Properties/{id}", cancellationToken);
+    public Task<PropertyDto?> GetManagedPropertyAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PropertyDto>($"api/Properties/manage/{id}", cancellationToken);
     public Task<VisitDto?> GetVisitAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<VisitDto>($"api/Visits/{id}", cancellationToken);
     public Task<ContractDto?> GetContractAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<ContractDto>($"api/Contracts/{id}", cancellationToken);
     public Task<PaymentDto?> GetPaymentAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PaymentDto>($"api/Payments/{id}", cancellationToken);
 
     public async Task<List<PropertyDto>> GetPropertiesAsync(CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<PropertyDto>>("api/Properties/manage", cancellationToken) ?? [];
+
+    public async Task<List<PropertyDto>> GetPublicPropertiesAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<PropertyDto>>("api/Properties", cancellationToken) ?? [];
+
+    public async Task<List<PropertyDto>> GetAgentPropertiesAsync(CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<PropertyDto>>("api/Properties/mine", cancellationToken) ?? [];
 
     public async Task<List<VisitDto>> GetVisitsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<VisitDto>>("api/Visits", cancellationToken) ?? [];
@@ -22,13 +37,27 @@ public sealed class RealEaseApiClient(HttpClient httpClient)
     public async Task<List<ContractDto>> GetContractsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<ContractDto>>("api/Contracts", cancellationToken) ?? [];
 
+    public async Task<List<ContractClientDto>> GetContractClientsAsync(CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<ContractClientDto>>("api/Contracts/clients", cancellationToken) ?? [];
+
     public async Task<List<PaymentDto>> GetPaymentsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<PaymentDto>>("api/Payments", cancellationToken) ?? [];
+
+    public async Task<List<AgentInquiryDetailsDto>> GetInquiriesAsync(string? status = null, CancellationToken cancellationToken = default)
+    {
+        var endpoint = string.IsNullOrWhiteSpace(status) || status == "all"
+            ? "api/AgentInquiries"
+            : $"api/AgentInquiries?status={Uri.EscapeDataString(status)}";
+        return await httpClient.GetFromJsonAsync<List<AgentInquiryDetailsDto>>(endpoint, cancellationToken) ?? [];
+    }
+
+    public Task UpdateInquiryStatusAsync(long id, string status, CancellationToken cancellationToken = default) =>
+        PutAsync($"api/AgentInquiries/{id}/status", new UpdateInquiryStatusDto { Status = status }, cancellationToken);
 
     public async Task DeleteAsync(string endpoint, CancellationToken cancellationToken = default)
     {
         using var response = await httpClient.DeleteAsync(endpoint, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     public async Task<TResponse> PostAsync<TRequest, TResponse>(
@@ -37,7 +66,7 @@ public sealed class RealEaseApiClient(HttpClient httpClient)
         CancellationToken cancellationToken = default)
     {
         using var response = await httpClient.PostAsJsonAsync(endpoint, value, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("The API returned an empty response.");
     }
@@ -48,7 +77,7 @@ public sealed class RealEaseApiClient(HttpClient httpClient)
         CancellationToken cancellationToken = default)
     {
         using var response = await httpClient.PutAsJsonAsync(endpoint, value, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     public async Task PostAsync<TRequest>(
@@ -57,7 +86,7 @@ public sealed class RealEaseApiClient(HttpClient httpClient)
         CancellationToken cancellationToken = default)
     {
         using var response = await httpClient.PostAsJsonAsync(endpoint, value, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     public async Task<TResponse> GetAsync<TResponse>(
@@ -65,7 +94,7 @@ public sealed class RealEaseApiClient(HttpClient httpClient)
         CancellationToken cancellationToken = default)
     {
         using var response = await httpClient.GetAsync(endpoint, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("The API returned an empty response.");
     }
@@ -76,7 +105,23 @@ public sealed class RealEaseApiClient(HttpClient httpClient)
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             return default;
 
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Igual que EnsureSuccessStatusCode, pero conserva el mensaje que devuelve la API
+    /// (por ejemplo, el motivo de un 400) para poder mostrárselo al usuario.
+    /// </summary>
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var message = string.IsNullOrWhiteSpace(body) || body.Length > 500
+            ? $"La API respondió {(int)response.StatusCode} ({response.ReasonPhrase})."
+            : body.Trim().Trim('"');
+        throw new HttpRequestException(message, null, response.StatusCode);
     }
 }

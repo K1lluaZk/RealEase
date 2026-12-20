@@ -1,4 +1,4 @@
-using RealEase.Domain.Entities;
+using RealEase.Application.Dtos.AgentInquiry;
 using RealEase.Application.Dtos.Visit;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Application.Dtos.Property;
@@ -16,7 +16,7 @@ namespace RealEase.Web.ViewsModels
         public int ActiveContractsCount { get; set; }
         public decimal TotalVolume { get; set; }
 
-        public List<AgentInquiry> RecentInquiries { get; set; } = new();
+        public List<AgentInquiryDetailsDto> RecentInquiries { get; set; } = new();
         public List<VisitDto> UpcomingVisits { get; set; } = new();
         public List<ContractDto> RecentContracts { get; set; } = new();
         public List<PropertyDto> ManagedProperties { get; set; } = new();

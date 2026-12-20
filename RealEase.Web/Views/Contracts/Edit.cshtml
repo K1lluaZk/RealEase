@@ -1,108 +1,132 @@
-﻿@using RealEase.Domain.Entities
+@using RealEase.Domain.Entities
+@using RealEase.Domain.Models
 @model Contract
-
 @{
-    ViewData["Title"] = "Editar Contrato";
+    ViewData["Title"] = "Editar contrato";
+    var isAgent = User.IsInRole(UserRoles.Agent);
 }
-
-<section class="edit-page edit-page--contract">
-    <div class="page-heading edit-page-heading">
-        <div class="edit-page-title">
-            <span class="edit-page-icon"><i class="bi bi-file-earmark-text"></i></span>
-            <div><span class="eyebrow">Contratos · #@Model.Id</span><h1>Editar contrato</h1><p>Revisa las partes, el periodo y las condiciones del acuerdo.</p></div>
-        </div>
-        <a href="/Contracts" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver a contratos</a>
+<section class="contracts-page">
+    <nav class="contract-breadcrumb" aria-label="Ruta de navegación">
+        <a asp-action="Index">Contratos</a><span aria-hidden="true">/</span><span aria-current="page">Editar #@Model.Id</span>
+    </nav>
+    <div class="contract-heading">
+        <span class="contract-heading-icon"><i class="bi bi-pencil-square" aria-hidden="true"></i></span>
+        <div><h1>Editar contrato</h1><p>Actualiza las condiciones del acuerdo #@Model.Id.</p></div>
     </div>
-
-    <form asp-action="Edit" id="editContractForm" class="form-surface card border-0">
-        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-        <input type="hidden" asp-for="Id" />
-        <div class="form-surface-heading"><span class="detail-icon"><i class="bi bi-pencil-square"></i></span><div><h2>Detalles del contrato</h2><p>Completa la información para mantener el acuerdo actualizado.</p></div></div>
-
-        <div class="row g-3">
-            <div class="col-md-6">
-                <label for="clientIdInput" class="form-label">ID del cliente</label>
-                <input type="text" class="form-control" id="clientIdInput" name="ClientId" value="@Model.ClientId" required />
+    <div class="contract-layout">
+        <form asp-action="Edit" id="editContractForm" class="contract-panel contract-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="Id" />
+            <div id="contractFormError" class="alert alert-danger d-none" role="alert"></div>
+            <section class="contract-section">
+                <div class="contract-section-heading">
+                    <span class="contract-step">01</span>
+                    <div><h2>Partes del contrato</h2><p>Cliente, agente y propiedad vinculados.</p></div>
+                </div>
+                <div class="contract-fields">
+                    <div class="contract-field full">
+                        <label for="clientIdInput">Cliente</label>
+                        <input class="form-control" id="clientIdInput" name="ClientId" value="@Model.ClientId" readonly="@isAgent" required />
+                    </div>
+                    <div class="contract-field">
+                        <label for="propertyIdInput">ID de la propiedad</label>
+                        <input type="number" min="1" class="form-control" id="propertyIdInput" name="PropertyId" value="@Model.PropertyId" readonly="@isAgent" required />
+                    </div>
+                    <div class="contract-field">
+                        <label for="agentIdInput">Agente</label>
+                        <input class="form-control" id="agentIdInput" name="AgentId" value="@Model.AgentId" readonly="@isAgent" />
+                    </div>
+                </div>
+            </section>
+            <section class="contract-section">
+                <div class="contract-section-heading">
+                    <span class="contract-step">02</span>
+                    <div><h2>Vigencia</h2><p>Revisa el periodo acordado.</p></div>
+                </div>
+                <div class="contract-fields">
+                    <div class="contract-field">
+                        <label for="startDateInput">Fecha de inicio</label>
+                        <input type="date" class="form-control" id="startDateInput" value="@Model.StartDate.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="contract-field">
+                        <label for="endDateInput">Fecha de fin</label>
+                        <input type="date" class="form-control" id="endDateInput" value="@Model.EndDate.ToString("yyyy-MM-dd")" required />
+                    </div>
+                </div>
+            </section>
+            <section class="contract-section">
+                <div class="contract-section-heading">
+                    <span class="contract-step">03</span>
+                    <div><h2>Condiciones</h2><p>Monto y estado del contrato.</p></div>
+                </div>
+                <div class="contract-fields">
+                    <div class="contract-field">
+                        <label for="monthlyAmountInput">Monto total (RD$)</label>
+                        <input type="number" min="0.01" step="0.01" class="form-control" id="monthlyAmountInput" value="@Model.TotalAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />
+                    </div>
+                    <div class="contract-field">
+                        <label for="statusInput">Estado</label>
+                        <input class="form-control" id="statusInput" value="@Model.Status" readonly="@isAgent" required />
+                    </div>
+                </div>
+            </section>
+            <div class="contract-actions">
+                <a asp-action="Index" class="btn btn-outline-secondary">Cancelar</a>
+                <button type="submit" id="UpdateContractButton" class="btn btn-success"><i class="bi bi-check2 me-1"></i>Guardar cambios</button>
             </div>
-            <div class="col-md-6">
-                <label for="agentIdInput" class="form-label">ID del agente <span class="text-secondary">(opcional)</span></label>
-                <input type="text" class="form-control" id="agentIdInput" name="AgentId" value="@Model.AgentId" />
-            </div>
-            <div class="col-md-6">
-                <label for="propertyIdInput" class="form-label">ID de la propiedad</label>
-                <input type="number" min="1" step="1" class="form-control" id="propertyIdInput" name="PropertyId" value="@Model.PropertyId" required />
-            </div>
-            <div class="col-md-6">
-                <label for="statusInput" class="form-label">Estado</label>
-                @if (User.IsInRole(RealEase.Domain.Models.UserRoles.Agent))
-                {
-                    <input class="form-control" id="statusInput" name="Status" value="@Model.Status" readonly />
-                    <div class="edit-help">La aprobación se habilitará cuando el pago esté verificado.</div>
-                }
-                else
-                {
-                    <input class="form-control" id="statusInput" name="Status" value="@Model.Status" placeholder="Ej. Activo" />
-                }
-            </div>
-            <div class="col-md-6">
-                <label for="startDateInput" class="form-label">Fecha de inicio</label>
-                <input type="date" class="form-control" id="startDateInput" name="StartDate" value="@Model.StartDate.ToString("yyyy-MM-dd")" required />
-            </div>
-            <div class="col-md-6">
-                <label for="endDateInput" class="form-label">Fecha de finalización</label>
-                <input type="date" class="form-control" id="endDateInput" name="EndDate" value="@Model.EndDate.ToString("yyyy-MM-dd")" required />
-            </div>
-            <div class="col-md-6">
-                <label for="monthlyAmountInput" class="form-label">Monto total</label>
-                <div class="input-group"><span class="input-group-text">$</span><input type="number" min="0" step="0.01" class="form-control" id="monthlyAmountInput" name="TotalAmount" value="@Model.TotalAmount" required /></div>
-            </div>
-        </div>
-
-        <div class="form-surface-actions">
-            <a href="/Contracts" class="btn btn-light">Cancelar</a>
-            <button type="button" id="UpdateContractButton" class="btn btn-realease"><i class="bi bi-check2-circle"></i> Guardar cambios</button>
-        </div>
-    </form>
+        </form>
+        <aside class="contract-panel contract-summary">
+            <div class="contract-summary-title"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><h2>Contrato #@Model.Id</h2></div>
+            <dl>
+                <div><dt>Propiedad</dt><dd>#@Model.PropertyId</dd></div>
+                <div><dt>Inicio</dt><dd>@Model.StartDate.ToString("dd/MM/yyyy")</dd></div>
+                <div><dt>Fin</dt><dd>@Model.EndDate.ToString("dd/MM/yyyy")</dd></div>
+            </dl>
+            <div class="contract-note">La fecha de fin debe ser posterior a la de inicio.</div>
+        </aside>
+    </div>
 </section>
-
-
-@section Scripts
-{
+@section Scripts {
     <script>
-        $(document).ready(function () {
-            $('#UpdateContractButton').click(function (e) {
-                e.preventDefault();
-                var contractId = $('input[name="Id"]').val();
-
-                console.log('Contract ID:', contractId);
-
-                var updatedContract = {
-                    Id: contractId,
-                    ClientId: $('#clientIdInput').val(),
-                    AgentId: $('#agentIdInput').val() || null,
-                    PropertyId: Number($('#propertyIdInput').val()),
-                    StartDate: $('#startDateInput').val(),
-                    EndDate: $('#endDateInput').val(),
-                    TotalAmount: Number($('#monthlyAmountInput').val()),
-                    Status: $('#statusInput').val()
-                };
-
-                $.ajax({
-                    url: '@Url.Action("UpdateFromApi", "Contracts")',
-                    type: 'PUT',
-                    headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
-                    contentType: 'application/json',
-                    data: JSON.stringify(updatedContract),
-                    success: function () {
-                        alert('Contract updated successfully');
-                        window.location.href = '/Contracts';
-                    },
-                    error: function (error) {
-                        console.log('Error:', error);
-                        alert('An error occurred while updating the contract.');
-                    }
+        const editForm = document.getElementById('editContractForm');
+        const field = id => document.getElementById(id);
+        const validateDates = () => {
+            const start = field('startDateInput').value;
+            const end = field('endDateInput').value;
+            field('endDateInput').setCustomValidity(start && end && end <= start ? 'La fecha de fin debe ser posterior al inicio.' : '');
+        };
+        editForm.addEventListener('input', validateDates);
+        editForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!editForm.reportValidity()) return;
+            const button = field('UpdateContractButton');
+            const errorBox = field('contractFormError');
+            errorBox.classList.add('d-none');
+            button.disabled = true;
+            const payload = {
+                Id: Number(editForm.querySelector('input[name="Id"]').value),
+                ClientId: field('clientIdInput').value,
+                AgentId: field('agentIdInput').value || null,
+                PropertyId: Number(field('propertyIdInput').value),
+                StartDate: field('startDateInput').value,
+                EndDate: field('endDateInput').value,
+                TotalAmount: Number(field('monthlyAmountInput').value),
+                Status: field('statusInput').value
+            };
+            try {
+                const response = await fetch('@Url.Action("UpdateFromApi", "Contracts")', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': editForm.querySelector('input[name="__RequestVerificationToken"]').value },
+                    body: JSON.stringify(payload)
                 });
-            });
+                if (!response.ok) throw new Error((await response.text()) || 'No se pudo actualizar el contrato.');
+                window.location.assign('@Url.Action("Index", "Contracts")');
+            } catch (error) {
+                errorBox.textContent = error.message || 'No se pudo conectar con el servicio.';
+                errorBox.classList.remove('d-none');
+                button.disabled = false;
+            }
         });
+        validateDates();
     </script>
 }

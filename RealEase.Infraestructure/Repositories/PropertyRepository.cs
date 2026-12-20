@@ -11,6 +11,10 @@ namespace RealEase.Infrastructure.Repositories
 {
     public class PropertyRepository : BaseRepository<Property, long>, IPropertyRepository
     {
+        // Estados con los que una propiedad se muestra al público.
+        // "disponible" es el valor que guardan los formularios de la Web.
+        private static readonly string[] PublicStatuses = ["active", "available", "disponible"];
+
         public PropertyRepository(RealEaseDbContext context) : base(context) { }
 
         public override async Task<IEnumerable<Property>> GetAllAsync()
@@ -23,10 +27,22 @@ namespace RealEase.Infrastructure.Repositories
             return await _dbSet.FirstOrDefaultAsync(p => p.Id == id);
         }
 
+        public Task<List<Property>> GetPublicListingsAsync() =>
+            _dbSet.AsNoTracking()
+                .Where(property => property.Status == null || PublicStatuses.Contains(property.Status.ToLower()))
+                .ToListAsync();
+
+        public Task<Property?> GetPublicListingByIdAsync(long id) =>
+            _dbSet.AsNoTracking()
+                .Where(property => property.Status == null || PublicStatuses.Contains(property.Status.ToLower()))
+                .FirstOrDefaultAsync(property => property.Id == id);
+
+        public Task<List<Property>> GetByOwnerIdAsync(Guid ownerId) =>
+            _dbSet.AsNoTracking().Where(property => property.OwnerId == ownerId).ToListAsync();
+
         public async Task<Property> CreateAsync(Property property)
         {
             await _dbSet.AddAsync(property);
-            await _context.SaveChangesAsync();
             return property;
         }
 
@@ -34,7 +50,6 @@ namespace RealEase.Infrastructure.Repositories
         {
             var existingProperty = await GetByIdAsync(property.Id);
             _context.Entry(existingProperty!).CurrentValues.SetValues(property);
-            await _context.SaveChangesAsync();
             return existingProperty!;
         }
 
@@ -44,22 +59,23 @@ namespace RealEase.Infrastructure.Repositories
             if (property == null) return false;
 
             _dbSet.Remove(property);
-            await _context.SaveChangesAsync();
             return true;
         }
 
         public async Task<List<Property>> GetFilteredPropertiesAsync(string? address, decimal? minPrice, decimal? maxPrice, string? type, string? status)
         {
-            var query = _dbSet.AsQueryable();
+            var query = _dbSet.AsNoTracking()
+                .Where(property => property.Status == null || PublicStatuses.Contains(property.Status.ToLower()));
 
             if (!string.IsNullOrWhiteSpace(address))
                 query = query.Where(p => p.Address.Contains(address));
 
             if (minPrice.HasValue)
-                query = query.Where(p => p.PricePerNight >= minPrice.Value);
+                // En venta se compara el precio de venta; en alquiler, el de alquiler.
+                query = query.Where(p => (p.ListingType == "sale" ? p.SalePrice ?? 0 : p.PricePerNight) >= minPrice.Value);
 
             if (maxPrice.HasValue)
-                query = query.Where(p => p.PricePerNight <= maxPrice.Value);
+                query = query.Where(p => (p.ListingType == "sale" ? p.SalePrice ?? 0 : p.PricePerNight) <= maxPrice.Value);
 
             if (!string.IsNullOrWhiteSpace(type))
                 query = query.Where(u => u.PropertyType.Contains(type));

@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using System.Threading.RateLimiting;
 using Npgsql;
 using RealEase.API.Authentication;
+using RealEase.API.Health;
 using Supabase;
 using RealEase.Infrastructure.Core;
 using RealEase.Infrastructure.Repositories;
@@ -33,6 +36,9 @@ catch (ArgumentException exception)
         "Usa el formato Host=...;Port=5432;Database=...;Username=...;Password=...;SSL Mode=Require.",
         exception);
 }
+
+connectionString = DatabaseConnection.Configure(connectionString, builder.Configuration.GetValue<int?>("Database:PortOverride"),
+    builder.Configuration.GetValue<bool>("Database:DisableClientPooling"));
 
 builder.Services.AddDbContext<RealEaseDbContext>(options =>
     options
@@ -82,6 +88,21 @@ builder.Services.AddCors(options =>
         });
 });
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("public-inquiries", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
 // ==========================================
 // 4. INYECCION DE DEPENDENCIAS (SERVICES & REPOS)
 // ==========================================
@@ -111,7 +132,27 @@ builder.Services.AddScoped<VisitService>();
 // ==========================================
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    // Permite probar en Swagger los endpoints protegidos con el token de Supabase.
+    var bearerScheme = new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Pega el access token de Supabase (obtenido en POST /api/Auth/login).",
+        Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+    };
+    options.AddSecurityDefinition("Bearer", bearerScheme);
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement { [bearerScheme] = Array.Empty<string>() });
+});
+
+// Respuestas de error uniformes (RFC 7807) y registro de excepciones no controladas.
+builder.Services.AddProblemDetails();
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("postgresql", tags: ["ready"]);
 builder.Services
     .AddAuthentication("SupabaseBearer")
     .AddScheme<AuthenticationSchemeOptions, SupabaseBearerHandler>("SupabaseBearer", _ => { });
@@ -124,6 +165,9 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
 // ==========================================
 // 6. PIPELINE DE PETICIONES HTTP (MIDDLEWARES)
 // ==========================================
@@ -135,11 +179,21 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseRouting();
 app.UseCors(myAllowSpecificOrigins);
 
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false
+}).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+}).AllowAnonymous();
 
 app.Run();

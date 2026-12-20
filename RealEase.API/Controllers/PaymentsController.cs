@@ -1,11 +1,9 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
-using System.Security.Claims;
 using RealEase.Application.Dtos.Payment;
 using RealEase.Application.Services;
 using RealEase.Domain.Models;
-using System.Collections.Generic;
-using System.Threading.Tasks;
+using System.Security.Claims;
 
 namespace RealEase.WebAPI.Controllers
 {
@@ -26,22 +24,15 @@ namespace RealEase.WebAPI.Controllers
         [HttpGet]
         public async Task<ActionResult<List<PaymentDto>>> GetAll()
         {
-            var payments = await _paymentService.GetAllPaymentsAsync();
-            if (User.IsInRole(UserRoles.Client) &&
-                Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var clientId))
-                payments = payments.Where(payment => payment.TenantId == clientId).ToList();
-            else if (User.IsInRole(UserRoles.Agent) &&
-                     Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId))
-            {
-                var assignedContracts = await _contractService.GetAllContractsAsync();
-                var assignedContractIds = assignedContracts
-                    .Where(contract => contract.AgentId == agentId)
-                    .Select(contract => contract.Id)
-                    .ToHashSet();
-                payments = payments
-                    .Where(payment => payment.ContractId.HasValue && assignedContractIds.Contains(payment.ContractId.Value))
-                    .ToList();
-            }
+            List<PaymentDto> payments;
+            if (User.IsInRole(UserRoles.Admin))
+                payments = await _paymentService.GetAllPaymentsAsync();
+            else if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) && User.IsInRole(UserRoles.Client))
+                payments = await _paymentService.GetPaymentsForClientAsync(userId);
+            else if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId) && User.IsInRole(UserRoles.Agent))
+                payments = await _paymentService.GetPaymentsForAgentAsync(userId);
+            else
+                return Forbid();
 
             return Ok(payments);
         }
@@ -57,11 +48,8 @@ namespace RealEase.WebAPI.Controllers
                 return Forbid();
             if (User.IsInRole(UserRoles.Agent))
             {
-                var contract = payment.ContractId.HasValue
-                    ? await _contractService.GetContractByIdAsync(payment.ContractId.Value)
-                    : null;
                 if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId) ||
-                    contract?.AgentId != agentId)
+                    !await _paymentService.IsPaymentAssignedToAgentAsync(payment.Id, agentId))
                     return Forbid();
             }
 
@@ -72,6 +60,13 @@ namespace RealEase.WebAPI.Controllers
         [Authorize(Roles = UserRoles.Admin)]
         public async Task<ActionResult<long>> Create([FromBody] PaymentDto dto)
         {
+            if (dto.TenantId == Guid.Empty || dto.Amount <= 0 || string.IsNullOrWhiteSpace(dto.PaymentMethod))
+                return BadRequest("El pago requiere un cliente, un importe positivo y un método de pago.");
+
+            var contractError = await ValidateContractAsync(dto);
+            if (contractError is not null)
+                return BadRequest(contractError);
+
             var paymentId = await _paymentService.AddPaymentAsync(dto);
             if (paymentId == 0) return BadRequest("No se pudo registrar el pago.");
 
@@ -82,6 +77,13 @@ namespace RealEase.WebAPI.Controllers
         [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> Update([FromBody] PaymentDto dto)
         {
+            if (dto.TenantId == Guid.Empty || dto.Amount <= 0 || string.IsNullOrWhiteSpace(dto.PaymentMethod))
+                return BadRequest("El pago requiere un cliente, un importe positivo y un método de pago.");
+
+            var contractError = await ValidateContractAsync(dto);
+            if (contractError is not null)
+                return BadRequest(contractError);
+
             var result = await _paymentService.UpdatePaymentAsync(dto);
             if (!result) return NotFound("Pago no encontrado para actualizar.");
             return NoContent();
@@ -94,6 +96,21 @@ namespace RealEase.WebAPI.Controllers
             var result = await _paymentService.DeletePaymentAsync(id);
             if (!result) return NotFound("Pago no encontrado.");
             return NoContent();
+        }
+
+        /// <summary>Si el pago indica un contrato, este debe existir y pertenecer al mismo cliente.</summary>
+        private async Task<string?> ValidateContractAsync(PaymentDto dto)
+        {
+            if (!dto.ContractId.HasValue)
+                return null;
+
+            var contract = await _contractService.GetContractByIdAsync(dto.ContractId.Value);
+            if (contract is null)
+                return "El contrato indicado no existe.";
+
+            return contract.ClientId == dto.TenantId
+                ? null
+                : "El contrato indicado pertenece a otro cliente.";
         }
     }
 }

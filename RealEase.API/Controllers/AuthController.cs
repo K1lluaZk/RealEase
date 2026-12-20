@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Diagnostics;
+using Npgsql;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +16,8 @@ namespace RealEase.API.Controllers;
 [Route("api/[controller]")]
 public sealed class AuthController(
     IAuthService authService,
-    RealEaseDbContext dbContext) : ControllerBase
+    RealEaseDbContext dbContext,
+    ILogger<AuthController> logger) : ControllerBase
 {
     [AllowAnonymous]
     [HttpPost("login")]
@@ -22,6 +25,7 @@ public sealed class AuthController(
         [FromBody] LoginUserRequest request,
         CancellationToken cancellationToken)
     {
+        var timer = Stopwatch.StartNew();
         AuthResponse result;
         try
         {
@@ -36,12 +40,32 @@ public sealed class AuthController(
         {
             return Unauthorized();
         }
+        catch (Exception exception) when (
+            exception is HttpRequestException or OperationCanceledException ||
+            exception is GotrueException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            logger.LogWarning(exception, "El servicio de autenticación no respondió.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
 
         if (!Guid.TryParse(result.UserId, out var userId) || string.IsNullOrWhiteSpace(result.AccessToken))
             return Unauthorized();
 
-        var user = await dbContext.Users.AsNoTracking()
-            .SingleOrDefaultAsync(candidate => candidate.Id == userId, cancellationToken);
+        timer.Restart();
+        RealEase.Domain.Entities.User? user;
+        try
+        {
+            user = await dbContext.Users.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.Id == userId, cancellationToken);
+            logger.LogInformation("Consulta de usuario de acceso completada en {ElapsedMs} ms.", timer.ElapsedMilliseconds);
+        }
+        catch (Exception exception) when (exception is NpgsqlException ||
+            exception is InvalidOperationException { InnerException: NpgsqlException or TimeoutException })
+        {
+            logger.LogWarning(exception, "No se pudo consultar el usuario de acceso.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
         var role = UserRoles.Normalize(user?.Role);
         if (user is null || !user.IsActive || role is null)
             return Unauthorized();

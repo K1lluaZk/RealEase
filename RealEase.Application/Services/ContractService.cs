@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,11 +12,13 @@ namespace RealEase.Application.Services
 {
     public class ContractService
     {
+        private readonly ILogger<ContractService> _logger;
         private readonly UnitOfWork _unitOfWork;
         private readonly ContractRepository _contractRepository;
 
-        public ContractService(UnitOfWork unitOfWork, ContractRepository contractRepository)
+        public ContractService(UnitOfWork unitOfWork, ContractRepository contractRepository, ILogger<ContractService> logger)
         {
+            _logger = logger;
             _unitOfWork = unitOfWork;
             _contractRepository = contractRepository;
         }
@@ -43,22 +46,18 @@ namespace RealEase.Application.Services
             return contractDtos;
         }
 
+        public async Task<List<ContractDto>> GetContractsForClientAsync(Guid clientId) =>
+            (await _contractRepository.GetByClientIdAsync(clientId)).Select(ToDto).ToList();
+
+        public async Task<List<ContractDto>> GetContractsForAgentAsync(Guid agentId) =>
+            (await _contractRepository.GetByAgentIdAsync(agentId)).Select(ToDto).ToList();
+
         public async Task<ContractDto?> GetContractByIdAsync(long id)
         {
             var contract = await _contractRepository.GetByIdAsync(id);
             if (contract == null) return null;
 
-            return new ContractDto
-            {
-                Id = contract.Id,
-                ClientId = contract.ClientId,
-                AgentId = contract.AgentId,
-                PropertyId = contract.PropertyId,
-                StartDate = contract.StartDate,
-                EndDate = contract.EndDate,
-                TotalAmount = contract.TotalAmount,
-                Status = contract.Status ?? string.Empty
-            };
+            return ToDto(contract);
         }
 
         public async Task<long> AddContractAsync(ContractDto dto)
@@ -83,8 +82,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return contract.Id;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en ContractService.AddContractAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return 0;
             }
@@ -116,8 +116,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en ContractService.UpdateContractAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }
@@ -141,8 +142,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en ContractService.DeleteContractAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }
@@ -164,5 +166,17 @@ namespace RealEase.Application.Services
                 Status = u.Status ?? string.Empty
             }).ToList();
         }
+
+        private static ContractDto ToDto(Contract contract) => new()
+        {
+            Id = contract.Id,
+            ClientId = contract.ClientId,
+            AgentId = contract.AgentId,
+            PropertyId = contract.PropertyId,
+            StartDate = contract.StartDate,
+            EndDate = contract.EndDate,
+            TotalAmount = contract.TotalAmount,
+            Status = contract.Status ?? string.Empty
+        };
     }
 }

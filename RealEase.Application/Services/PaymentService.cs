@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -11,11 +12,13 @@ namespace RealEase.Application.Services
 {
     public class PaymentService
     {
+        private readonly ILogger<PaymentService> _logger;
         private readonly UnitOfWork _unitOfWork;
         private readonly PaymentRepository _paymentRepository;
 
-        public PaymentService(UnitOfWork unitOfWork, PaymentRepository paymentRepository)
+        public PaymentService(UnitOfWork unitOfWork, PaymentRepository paymentRepository, ILogger<PaymentService> logger)
         {
+            _logger = logger;
             _unitOfWork = unitOfWork;
             _paymentRepository = paymentRepository;
         }
@@ -42,21 +45,21 @@ namespace RealEase.Application.Services
             return paymentDtos;
         }
 
+        public async Task<List<PaymentDto>> GetPaymentsForClientAsync(Guid tenantId) =>
+            (await _paymentRepository.GetByTenantIdAsync(tenantId)).Select(ToDto).ToList();
+
+        public async Task<List<PaymentDto>> GetPaymentsForAgentAsync(Guid agentId) =>
+            (await _paymentRepository.GetByAgentIdAsync(agentId)).Select(ToDto).ToList();
+
+        public Task<bool> IsPaymentAssignedToAgentAsync(long paymentId, Guid agentId) =>
+            _paymentRepository.BelongsToAgentAsync(paymentId, agentId);
+
         public async Task<PaymentDto?> GetPaymentByIdAsync(long id)
         {
             var payment = await _paymentRepository.GetByIdAsync(id);
             if (payment == null) return null;
 
-            return new PaymentDto
-            {
-                Id = payment.Id,
-                ContractId = payment.ContractId,
-                TenantId = payment.TenantId,
-                PaymentDate = payment.PaymentDate,
-                Amount = payment.Amount,
-                PaymentMethod = payment.PaymentMethod,
-                Status = payment.Status ?? string.Empty
-            };
+            return ToDto(payment);
         }
 
         public async Task<long> AddPaymentAsync(PaymentDto dto)
@@ -84,8 +87,9 @@ namespace RealEase.Application.Services
 
                 return payment.Id;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en PaymentService.AddPaymentAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return 0;
             }
@@ -117,8 +121,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en PaymentService.UpdatePaymentAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }
@@ -143,8 +148,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en PaymentService.DeletePaymentAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }
@@ -165,5 +171,16 @@ namespace RealEase.Application.Services
                 Status = u.Status ?? string.Empty
             }).ToList();
         }
+
+        private static PaymentDto ToDto(Payment payment) => new()
+        {
+            Id = payment.Id,
+            ContractId = payment.ContractId,
+            TenantId = payment.TenantId,
+            PaymentDate = payment.PaymentDate,
+            Amount = payment.Amount,
+            PaymentMethod = payment.PaymentMethod,
+            Status = payment.Status ?? string.Empty
+        };
     }
 }

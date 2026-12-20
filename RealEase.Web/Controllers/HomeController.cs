@@ -24,7 +24,7 @@ namespace RealEase.Web.Controllers
         {
             try
             {
-                return View(await _api.GetPropertiesAsync(cancellationToken));
+                return View(await _api.GetPublicPropertiesAsync(cancellationToken));
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
@@ -132,7 +132,7 @@ namespace RealEase.Web.Controllers
         {
             try
             {
-                var properties = await _api.GetPropertiesAsync(cancellationToken);
+                var properties = await _api.GetPublicPropertiesAsync(cancellationToken);
                 var listings = properties
                     .Where(property => string.Equals(property.ListingType, listingType, StringComparison.OrdinalIgnoreCase))
                     .ToList();

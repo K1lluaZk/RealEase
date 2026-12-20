@@ -94,7 +94,7 @@
                             Notes: document.getElementById('notesInput').value
                         })
                     });
-                    if (!response.ok) throw new Error('No se pudo agendar la visita. Inténtalo de nuevo.');
+                    if (!response.ok) throw new Error((await response.text()) || 'No se pudo agendar la visita. Inténtalo de nuevo.');
                     window.location.href = '@Url.Action("Index", "Visits")';
                 } catch (requestError) {
                     error.textContent = requestError.message || 'Error al conectar con el servidor.';

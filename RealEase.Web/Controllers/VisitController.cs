@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using RealEase.Web.Helpers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using RealEase.Domain.Models;
@@ -66,7 +67,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo crear la visita mediante la API.");
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -83,7 +84,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo actualizar la visita {VisitId} mediante la API.", dto.Id);
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -137,5 +138,6 @@ namespace RealEase.Web.Controllers
             VisitDate = dto.VisitDate, Status = dto.Status, Notes = dto.Notes,
             CreatedAt = dto.CreatedAt, UpdatedAt = dto.UpdatedAt
         };
+
     }
 }
