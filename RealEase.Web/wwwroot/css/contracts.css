@@ -3,9 +3,9 @@
     --contract-ink: #172b35;
     --contract-muted: #526873;
     --contract-line: #dce5e5;
-    max-width: 1160px;
+    width: 100%;
     margin: 0 auto;
-    padding: 2rem clamp(1rem, 3vw, 2rem) 4rem;
+    padding: 2rem var(--re-page-gutter) 4rem;
     color: var(--contract-ink);
 }
 .contracts-page .contract-breadcrumb {

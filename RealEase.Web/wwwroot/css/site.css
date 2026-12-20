@@ -1,4 +1,5 @@
 :root {
+    --re-page-gutter: clamp(1rem, 4vw, 6rem);
     --re-primary: #059669;
     --re-primary-hover: #047857;
     --re-primary-light: #ecfdf5;
@@ -12,6 +13,24 @@
     --re-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
     --re-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
     --re-shadow-lg: 0 16px 36px rgba(15, 23, 42, 0.12);
+}
+
+/* Mantiene el mismo margen lateral en navegación, contenido y pie de página. */
+.container-xl {
+    width: 100%;
+    max-width: none;
+    margin-inline: auto;
+    padding-inline: var(--re-page-gutter);
+}
+
+.listing-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: clamp(1rem, 2vw, 1.5rem);
+}
+
+.listing-grid > * {
+    min-width: 0;
 }
 
 html {
@@ -103,6 +122,12 @@ h1, h2, h3, h4, h5, h6, .brand-name {
 .app-content {
     flex: 1;
     width: 100%;
+    padding-inline: var(--re-page-gutter);
+}
+
+/* Las secciones de ancho completo ya administran su propio margen. */
+.app-content:has(> .container-xl, > .hero-redfin, > .re-agent-hero, > .contracts-page, > .account-page) {
+    padding-inline: 0;
 }
 
 /* REDFIN HERO */
@@ -402,5 +427,5 @@ h1, h2, h3, h4, h5, h6, .brand-name {
 .edit-page-title { display: flex; align-items: center; gap: 1rem; }
 .edit-page-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; flex: 0 0 auto; border-radius: 19px; color: var(--edit-accent-dark); background: var(--edit-accent-soft); font-size: 1.45rem; }
 .edit-page .eyebrow { color: var(--edit-accent-dark); }
-.account-page { display: grid; min-height: 65vh; place-items: center; padding: 2rem 0; }
+.account-page { display: grid; min-height: 65vh; place-items: center; padding: 2rem var(--re-page-gutter); }
 .account-card { width: min(100%, 470px); padding: clamp(1.5rem, 5vw, 2.5rem); }
