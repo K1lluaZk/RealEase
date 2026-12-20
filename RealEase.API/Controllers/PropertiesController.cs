@@ -86,6 +86,7 @@ namespace RealEase.API.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
         public async Task<IActionResult> Update([FromBody] PropertyDto dto)
         {
+            if (dto.Status is null) return BadRequest("La propiedad requiere un estado.");
             var validationError = Validate(dto);
             if (validationError is not null) return BadRequest(validationError);
 
@@ -138,6 +139,11 @@ namespace RealEase.API.Controllers
 
         private static string? Validate(PropertyDto dto)
         {
+            var status = PropertyStatuses.Normalize(dto.Status ?? PropertyStatuses.Available);
+            if (status is null)
+                return "El estado de la propiedad debe ser disponible, mantenimiento u ocupado.";
+            dto.Status = status;
+
             if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Address))
                 return "La propiedad requiere título y dirección.";
 

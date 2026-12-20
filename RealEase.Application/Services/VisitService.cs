@@ -55,7 +55,7 @@ namespace RealEase.Application.Services
 
         public async Task<VisitDto?> GetVisitByIdAsync(long id)
         {
-            var visit = await _visitRepository.GetByIdAsync(id);
+            var visit = await _visitRepository.GetSnapshotAsync(id);
             if (visit == null) return null;
 
             return ToDto(visit);
@@ -108,7 +108,7 @@ namespace RealEase.Application.Services
             }
         }
 
-        public async Task<bool> UpdateVisitAsync(VisitDto dto)
+        public async Task<bool> UpdateVisitAsync(VisitDto dto, bool isAgent = false)
         {
             try
             {
@@ -118,12 +118,23 @@ namespace RealEase.Application.Services
                     await HasScheduleConflictAsync(dto.PropertyId, dto.VisitDate, dto.Id))
                     throw new VisitScheduleConflictException();
 
-                var visit = await _visitRepository.GetByIdAsync(dto.Id);
+                var visit = await _visitRepository.GetForUpdateAsync(dto.Id);
                 if (visit == null)
                 {
                     await _unitOfWork.RollbackTransactionAsync();
                     return false;
                 }
+
+                if (isAgent && (visit.PropertyId != dto.PropertyId || visit.UserId != dto.UserId))
+                    throw new BusinessRuleException("La visita cambió durante la edición. Recarga la página.", true);
+
+                if (!VisitStatuses.CanTransition(visit.Status, dto.Status))
+                    throw new BusinessRuleException("El cambio de estado de la visita no está permitido.");
+
+                var currentStatus = VisitStatuses.Normalize(visit.Status);
+                if (currentStatus is VisitStatuses.Completed or VisitStatuses.Cancelled &&
+                    (visit.PropertyId != dto.PropertyId || visit.UserId != dto.UserId || visit.VisitDate != NormalizeUtc(dto.VisitDate)))
+                    throw new BusinessRuleException("Una visita cerrada no se puede reprogramar.", true);
 
                 visit.PropertyId = dto.PropertyId;
                 visit.UserId = dto.UserId;
@@ -139,6 +150,11 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
 
                 return true;
+            }
+            catch (BusinessRuleException)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                throw;
             }
             catch (VisitScheduleConflictException)
             {

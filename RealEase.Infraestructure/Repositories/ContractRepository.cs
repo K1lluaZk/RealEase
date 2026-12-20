@@ -25,6 +25,26 @@ namespace RealEase.Infrastructure.Repositories
             return await _dbSet.FirstOrDefaultAsync(c => c.Id == id);
         }
 
+        public Task<Contract?> GetSnapshotAsync(long id) =>
+            _dbSet.AsNoTracking().FirstOrDefaultAsync(contract => contract.Id == id);
+
+        public async Task<Contract?> GetForUpdateAsync(long id) =>
+            (await _dbSet.FromSqlInterpolated($"SELECT * FROM contracts WHERE id = {id} FOR UPDATE")
+                .ToListAsync()).SingleOrDefault();
+
+        // Contratos usan claves positivas. Las visitas reservan claves negativas.
+        public Task LockPropertyAsync(long propertyId) =>
+            _context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({propertyId})");
+
+        public Task<bool> HasOverlapAsync(long propertyId, DateTime start, DateTime end, long? excludeId) =>
+            _dbSet.AsNoTracking().AnyAsync(contract => contract.PropertyId == propertyId &&
+                (excludeId == null || contract.Id != excludeId) &&
+                (contract.Status == null || contract.Status.ToLower() != "cancelled") &&
+                contract.StartDate < end && start < contract.EndDate);
+
+        public Task<bool> HasPaymentsAsync(long contractId) =>
+            _context.Payments.AsNoTracking().AnyAsync(payment => payment.ContractId == contractId);
+
         public Task<List<Contract>> GetByClientIdAsync(Guid clientId) =>
             _dbSet.AsNoTracking().Where(contract => contract.ClientId == clientId).ToListAsync();
 

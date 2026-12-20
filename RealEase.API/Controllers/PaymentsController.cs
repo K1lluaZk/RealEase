@@ -14,11 +14,13 @@ namespace RealEase.WebAPI.Controllers
     {
         private readonly PaymentService _paymentService;
         private readonly ContractService _contractService;
+        private readonly UserService _userService;
 
-        public PaymentsController(PaymentService paymentService, ContractService contractService)
+        public PaymentsController(PaymentService paymentService, ContractService contractService, UserService userService)
         {
             _paymentService = paymentService;
             _contractService = contractService;
+            _userService = userService;
         }
 
         [HttpGet]
@@ -67,7 +69,9 @@ namespace RealEase.WebAPI.Controllers
             if (contractError is not null)
                 return BadRequest(contractError);
 
-            var paymentId = await _paymentService.AddPaymentAsync(dto);
+            long paymentId;
+            try { paymentId = await _paymentService.AddPaymentAsync(dto); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
             if (paymentId == 0) return BadRequest("No se pudo registrar el pago.");
 
             return CreatedAtAction(nameof(GetById), new { id = paymentId }, paymentId);
@@ -84,7 +88,9 @@ namespace RealEase.WebAPI.Controllers
             if (contractError is not null)
                 return BadRequest(contractError);
 
-            var result = await _paymentService.UpdatePaymentAsync(dto);
+            bool result;
+            try { result = await _paymentService.UpdatePaymentAsync(dto); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
             if (!result) return NotFound("Pago no encontrado para actualizar.");
             return NoContent();
         }
@@ -93,7 +99,9 @@ namespace RealEase.WebAPI.Controllers
         [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> Delete(long id)
         {
-            var result = await _paymentService.DeletePaymentAsync(id);
+            bool result;
+            try { result = await _paymentService.DeletePaymentAsync(id); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
             if (!result) return NotFound("Pago no encontrado.");
             return NoContent();
         }
@@ -101,6 +109,10 @@ namespace RealEase.WebAPI.Controllers
         /// <summary>Si el pago indica un contrato, este debe existir y pertenecer al mismo cliente.</summary>
         private async Task<string?> ValidateContractAsync(PaymentDto dto)
         {
+            var tenant = await _userService.GetUserByIdAsync(dto.TenantId);
+            if (tenant is null || !tenant.IsActive || UserRoles.Normalize(tenant.Role) != UserRoles.Client)
+                return "El pago debe pertenecer a una cuenta cliente activa.";
+
             if (!dto.ContractId.HasValue)
                 return null;
 
@@ -112,5 +124,8 @@ namespace RealEase.WebAPI.Controllers
                 ? null
                 : "El contrato indicado pertenece a otro cliente.";
         }
+
+        private ObjectResult RuleError(BusinessRuleException exception) =>
+            StatusCode(exception.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, exception.Message);
     }
 }

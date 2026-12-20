@@ -17,11 +17,13 @@ namespace RealEase.WebAPI.Controllers
     {
         private readonly VisitService _visitService;
         private readonly PropertyService _propertyService;
+        private readonly UserService _userService;
 
-        public VisitsController(VisitService visitService, PropertyService propertyService)
+        public VisitsController(VisitService visitService, PropertyService propertyService, UserService userService)
         {
             _visitService = visitService;
             _propertyService = propertyService;
+            _userService = userService;
         }
 
         [HttpGet]
@@ -50,7 +52,7 @@ namespace RealEase.WebAPI.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Client)]
         public async Task<ActionResult<long>> Create([FromBody] VisitDto dto)
         {
-            var property = await _propertyService.GetPropertyByIdAsync(dto.PropertyId);
+            var property = await _propertyService.GetPublicListingByIdAsync(dto.PropertyId);
             if (property is null)
                 return NotFound("Propiedad no encontrada.");
             if (!string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase))
@@ -68,6 +70,11 @@ namespace RealEase.WebAPI.Controllers
             {
                 return BadRequest(InvalidStatusMessage);
             }
+
+            if (VisitStatuses.Normalize(dto.Status) is VisitStatuses.Completed or VisitStatuses.Cancelled)
+                return BadRequest("Una visita nueva debe estar pendiente o confirmada.");
+            if (!await IsActiveClientAsync(dto.UserId))
+                return BadRequest("La visita requiere una cuenta cliente activa.");
 
             if (dto.VisitDate == default || ToUtc(dto.VisitDate) <= DateTime.UtcNow)
                 return BadRequest("La visita debe programarse para una fecha y hora futuras.");
@@ -111,6 +118,14 @@ namespace RealEase.WebAPI.Controllers
             if (dto.VisitDate == default)
                 return BadRequest("La visita requiere una fecha.");
 
+            var property = await _propertyService.GetPropertyByIdAsync(dto.PropertyId);
+            if (property is null || !string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase))
+                return BadRequest("La visita debe estar asociada a una propiedad en venta.");
+            if (!await IsActiveClientAsync(dto.UserId))
+                return BadRequest("La visita requiere una cuenta cliente activa.");
+            if (VisitStatuses.Normalize(dto.Status) is VisitStatuses.Pending or VisitStatuses.Confirmed && ToUtc(dto.VisitDate) <= DateTime.UtcNow)
+                return BadRequest("La visita debe programarse para una fecha y hora futuras.");
+
             if (VisitStatuses.Normalize(dto.Status) != VisitStatuses.Cancelled &&
                 await _visitService.HasScheduleConflictAsync(dto.PropertyId, dto.VisitDate, dto.Id))
                 return Conflict("Ya hay una visita programada para esa propiedad en un horario cercano. Elige otra hora.");
@@ -118,11 +133,15 @@ namespace RealEase.WebAPI.Controllers
             bool result;
             try
             {
-                result = await _visitService.UpdateVisitAsync(dto);
+                result = await _visitService.UpdateVisitAsync(dto, User.IsInRole(UserRoles.Agent));
             }
             catch (VisitScheduleConflictException exception)
             {
                 return Conflict(exception.Message);
+            }
+            catch (BusinessRuleException exception)
+            {
+                return StatusCode(exception.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, exception.Message);
             }
             if (!result) return NotFound("Visita no encontrada para actualizar.");
             return NoContent();
@@ -186,6 +205,12 @@ namespace RealEase.WebAPI.Controllers
         private bool IsCurrentClient(Guid userId) =>
             Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentClientId) &&
             currentClientId == userId;
+
+        private async Task<bool> IsActiveClientAsync(Guid id)
+        {
+            var user = await _userService.GetUserByIdAsync(id);
+            return user is { IsActive: true } && UserRoles.Normalize(user.Role) == UserRoles.Client;
+        }
 
         private async Task<bool> IsManagedPropertyAsync(long propertyId)
         {

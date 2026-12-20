@@ -17,7 +17,7 @@
         <div class="col-md-6"><label for="paymentDateInput" class="form-label">Fecha y hora</label><input id="paymentDateInput" type="datetime-local" class="form-control" required /></div>
         <div class="col-md-6"><label for="amountInput" class="form-label">Monto</label><div class="input-group"><span class="input-group-text">$</span><input id="amountInput" type="number" min="0" step="0.01" class="form-control" placeholder="0.00" required /></div></div>
         <div class="col-md-6"><label for="paymentMethodInput" class="form-label">Método de pago</label><select id="paymentMethodInput" class="form-select" required><option value="" selected disabled>Selecciona un método</option><option>Transferencia bancaria</option><option>Tarjeta</option><option>Efectivo</option><option>Otro</option></select></div>
-        <div class="col-md-6"><label for="statusInput" class="form-label">Estado</label><select id="statusInput" class="form-select"><option value="pending">Pendiente</option><option value="completed">Completado</option><option value="failed">Fallido</option><option value="refunded">Reembolsado</option></select></div>
+        <div class="col-md-6"><label for="statusInput" class="form-label">Estado</label><select id="statusInput" class="form-select"><option value="pending">Pendiente</option><option value="completed">Completado</option></select></div>
     </div>
     <div class="form-surface-actions"><a asp-action="Index" class="btn btn-light">Cancelar</a><button type="submit" class="btn btn-realease"><i class="bi bi-check2-circle"></i> Guardar pago</button></div>
 </form>

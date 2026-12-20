@@ -24,4 +24,18 @@ public static class VisitStatuses
             _ => null
         };
     }
+
+    public static bool CanTransition(string? current, string? next)
+    {
+        var from = Normalize(current);
+        var to = Normalize(next);
+        if (from is null || to is null) return false;
+        if (from == to) return true;
+        return from switch
+        {
+            Pending => to is Confirmed or Cancelled,
+            Confirmed => to is Completed or Cancelled,
+            _ => false
+        };
+    }
 }

@@ -52,6 +52,13 @@ namespace RealEase.Infrastructure.Repositories
             return await _dbSet.FirstOrDefaultAsync(v => v.Id == id);
         }
 
+        public Task<Visit?> GetSnapshotAsync(long id) =>
+            _dbSet.AsNoTracking().FirstOrDefaultAsync(visit => visit.Id == id);
+
+        public async Task<Visit?> GetForUpdateAsync(long id) =>
+            (await _dbSet.FromSqlInterpolated($"SELECT * FROM visits WHERE id = {id} FOR UPDATE")
+                .ToListAsync()).SingleOrDefault();
+
         public async Task<Visit> CreateAsync(Visit visit)
         {
             await _dbSet.AddAsync(visit);

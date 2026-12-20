@@ -36,10 +36,10 @@
                 <label asp-for="Status" class="form-label">Estado</label>
                 @{ var currentStatus = RealEase.Domain.Models.VisitStatuses.Normalize(Model.Status) ?? RealEase.Domain.Models.VisitStatuses.Pending; }
                 <select class="form-select" id="statusInput" name="Status" required>
-                    <option value="pending" selected="@(currentStatus == "pending")">Pendiente</option>
-                    <option value="confirmed" selected="@(currentStatus == "confirmed")">Confirmada</option>
-                    <option value="completed" selected="@(currentStatus == "completed")">Completada</option>
-                    <option value="cancelled" selected="@(currentStatus == "cancelled")">Cancelada</option>
+                    @foreach (var option in new[] { ("pending", "Pendiente"), ("confirmed", "Confirmada"), ("completed", "Completada"), ("cancelled", "Cancelada") }.Where(option => RealEase.Domain.Models.VisitStatuses.CanTransition(currentStatus, option.Item1)))
+                    {
+                        <option value="@option.Item1" selected="@(currentStatus == option.Item1)">@option.Item2</option>
+                    }
                 </select>
             </div>
             <div class="col-12">

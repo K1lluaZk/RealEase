@@ -17,12 +17,14 @@ namespace RealEase.WebAPI.Controllers
         private readonly ContractService _contractService;
         private readonly PropertyService _propertyService;
         private readonly UserService _userService;
+        private readonly PaymentService _paymentService;
 
-        public ContractsController(ContractService contractService, PropertyService propertyService, UserService userService)
+        public ContractsController(ContractService contractService, PropertyService propertyService, UserService userService, PaymentService paymentService)
         {
             _contractService = contractService;
             _propertyService = propertyService;
             _userService = userService;
+            _paymentService = paymentService;
         }
 
         [HttpGet("form-options")]
@@ -43,7 +45,8 @@ namespace RealEase.WebAPI.Controllers
 
             return Ok(new ContractFormOptionsDto(
                 await _userService.GetActiveContractClientsAsync(),
-                properties.Where(property => string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase))
+                properties.Where(property => string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase) &&
+                    PropertyStatuses.IsPublic(property.Status))
                     .OrderBy(property => property.Title).ToList()));
         }
 
@@ -113,17 +116,37 @@ namespace RealEase.WebAPI.Controllers
                 dto.AgentId = agentId;
                 dto.Status = "pending";
             }
-            else if (dto.AgentId.HasValue)
+            else if ((dto.AgentId ??= property.OwnerId).HasValue)
             {
+                if (property.OwnerId != dto.AgentId)
+                    return BadRequest("El agente asignado debe ser el propietario de la propiedad.");
                 var agent = await _userService.GetUserByIdAsync(dto.AgentId.Value);
                 if (agent is null || !agent.IsActive || UserRoles.Normalize(agent.Role) != UserRoles.Agent)
                     return BadRequest("El agente asignado debe ser una cuenta agente activa.");
             }
 
-            var contractId = await _contractService.AddContractAsync(dto);
+            long contractId;
+            try { contractId = await _contractService.AddContractAsync(dto); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
             if (contractId == 0) return BadRequest("No se pudo registrar el contrato.");
 
             return CreatedAtAction(nameof(GetById), new { id = contractId }, contractId);
+        }
+
+        [HttpGet("{id:long}/balance")]
+        public async Task<ActionResult<ContractBalanceDto>> GetBalance(long id)
+        {
+            var contract = await _contractService.GetContractByIdAsync(id);
+            if (contract is null) return NotFound();
+            if (!User.IsInRole(UserRoles.Admin))
+            {
+                if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
+                    !((User.IsInRole(UserRoles.Client) && contract.ClientId == userId) ||
+                      (User.IsInRole(UserRoles.Agent) && contract.AgentId == userId)))
+                    return Forbid();
+            }
+            var balance = await _paymentService.GetContractBalanceAsync(id);
+            return balance is null ? NotFound() : Ok(balance);
         }
 
         [HttpPut]
@@ -143,6 +166,10 @@ namespace RealEase.WebAPI.Controllers
                     existingContract.AgentId != agentId)
                     return Forbid();
 
+                var managedProperty = await _propertyService.GetPropertyByIdAsync(existingContract.PropertyId);
+                if (managedProperty?.OwnerId != agentId)
+                    return Forbid();
+
                 if (!string.Equals(dto.Status, existingContract.Status, StringComparison.OrdinalIgnoreCase))
                     return BadRequest("La aprobación del contrato requiere verificar el pago y aún no está habilitada.");
 
@@ -152,9 +179,13 @@ namespace RealEase.WebAPI.Controllers
             }
             else
             {
-                var property = await _propertyService.GetPublicListingByIdAsync(dto.PropertyId);
+                var property = await _propertyService.GetPropertyByIdAsync(dto.PropertyId);
                 if (property is null || !string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase))
                     return BadRequest("El contrato debe estar asociado a una propiedad de alquiler existente.");
+
+                if (!PropertyStatuses.IsPublic(property.Status) &&
+                    (await _contractService.GetContractByIdAsync(dto.Id))?.PropertyId != dto.PropertyId)
+                    return BadRequest("La propiedad no está disponible para un nuevo contrato.");
 
                 var client = await _userService.GetUserByIdAsync(dto.ClientId);
                 if (client is null || !client.IsActive || UserRoles.Normalize(client.Role) != UserRoles.Client)
@@ -162,13 +193,17 @@ namespace RealEase.WebAPI.Controllers
 
                 if (dto.AgentId.HasValue)
                 {
+                    if (property.OwnerId != dto.AgentId)
+                        return BadRequest("El agente asignado debe ser el propietario de la propiedad.");
                     var agent = await _userService.GetUserByIdAsync(dto.AgentId.Value);
                     if (agent is null || !agent.IsActive || UserRoles.Normalize(agent.Role) != UserRoles.Agent)
                         return BadRequest("El agente asignado debe ser una cuenta agente activa.");
                 }
             }
 
-            var result = await _contractService.UpdateContractAsync(dto);
+            bool result;
+            try { result = await _contractService.UpdateContractAsync(dto, User.IsInRole(UserRoles.Agent)); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
             if (!result) return NotFound("Contrato no encontrado para actualizar.");
             return NoContent();
         }
@@ -177,9 +212,14 @@ namespace RealEase.WebAPI.Controllers
         [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> Delete(long id)
         {
-            var result = await _contractService.DeleteContractAsync(id);
+            bool result;
+            try { result = await _contractService.DeleteContractAsync(id); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
             if (!result) return NotFound("Contrato no encontrado.");
             return NoContent();
         }
+
+        private ObjectResult RuleError(BusinessRuleException exception) =>
+            StatusCode(exception.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, exception.Message);
     }
 }
