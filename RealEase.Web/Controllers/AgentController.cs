@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using RealEase.Application.Dtos.AgentInquiry;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Application.Dtos.Property;
 using RealEase.Application.Dtos.Visit;
@@ -32,22 +33,23 @@ namespace RealEase.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> Dashboard(CancellationToken cancellationToken)
         {
-            var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            Guid.TryParse(userIdValue, out var agentId);
             var isAdmin = User.IsInRole(UserRoles.Admin);
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId) && !isAdmin)
+                return Forbid();
 
             var agentUser = await _dbContext.Users.AsNoTracking()
                 .SingleOrDefaultAsync(u => u.Id == agentId, cancellationToken);
 
-            // Inquiries assigned to this agent (or all if admin)
-            var inquiriesQuery = _dbContext.AgentInquiries.AsNoTracking();
-            if (!isAdmin && agentId != Guid.Empty)
+            // La API devuelve solo las solicitudes del agente (o todas si es administrador).
+            List<AgentInquiryDetailsDto> inquiries = new();
+            try
             {
-                inquiriesQuery = inquiriesQuery.Where(i => i.AgentId == agentId);
+                inquiries = await _api.GetInquiriesAsync(cancellationToken: cancellationToken);
             }
-            var inquiries = await inquiriesQuery
-                .OrderByDescending(i => i.CreatedAt)
-                .ToListAsync(cancellationToken);
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudieron obtener solicitudes para el dashboard de agente.");
+            }
 
             // Fetch API resources safely
             List<VisitDto> allVisits = new();
@@ -74,7 +76,9 @@ namespace RealEase.Web.Controllers
 
             try
             {
-                allProperties = await _api.GetPropertiesAsync(cancellationToken);
+                allProperties = isAdmin
+                    ? await _api.GetPropertiesAsync(cancellationToken)
+                    : await _api.GetAgentPropertiesAsync(cancellationToken);
             }
             catch (Exception ex)
             {
@@ -120,26 +124,18 @@ namespace RealEase.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> Inquiries(string? status, CancellationToken cancellationToken)
         {
-            var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            Guid.TryParse(userIdValue, out var agentId);
-            var isAdmin = User.IsInRole(UserRoles.Admin);
-
-            var query = _dbContext.AgentInquiries.AsNoTracking();
-            if (!isAdmin && agentId != Guid.Empty)
+            var inquiries = new List<AgentInquiryDetailsDto>();
+            try
             {
-                query = query.Where(i => i.AgentId == agentId);
+                inquiries = await _api.GetInquiriesAsync(status, cancellationToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudieron obtener las solicitudes del agente.");
+                TempData["Error"] = "No se pudieron cargar las solicitudes. Inténtalo de nuevo más tarde.";
             }
 
-            if (!string.IsNullOrWhiteSpace(status) && status != "all")
-            {
-                query = query.Where(i => i.Status.ToLower() == status.ToLower());
-            }
-
-            var inquiries = await query
-                .OrderByDescending(i => i.CreatedAt)
-                .ToListAsync(cancellationToken);
-
-            ViewData["CurrentStatus"] = status ?? "all";
+            ViewData["CurrentStatus"] = InquiryStatuses.Normalize(status) ?? "all";
             return View(inquiries);
         }
 
@@ -184,23 +180,44 @@ namespace RealEase.Web.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateInquiryStatus(
-            long id, 
-            string status, 
-            string? returnUrl, 
+            long id,
+            string status,
+            string? returnUrl,
             CancellationToken cancellationToken)
         {
-            var inquiry = await _dbContext.AgentInquiries.FindAsync(new object[] { id }, cancellationToken);
-            if (inquiry == null)
+            // Solo se redirige a rutas de esta misma aplicación.
+            var destination = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+                ? returnUrl
+                : Url.Action(nameof(Dashboard))!;
+
+            var normalizedStatus = InquiryStatuses.Normalize(status);
+            if (normalizedStatus is null)
             {
-                TempData["Error"] = "No se encontró la solicitud.";
-                return Redirect(returnUrl ?? Url.Action(nameof(Dashboard))!);
+                TempData["Error"] = "Estado de solicitud no válido.";
+                return LocalRedirect(destination);
             }
 
-            inquiry.Status = status;
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                // La API comprueba que la solicitud pertenezca al agente que la modifica.
+                await _api.UpdateInquiryStatusAsync(id, normalizedStatus, cancellationToken);
+                TempData["Success"] = "El estado de la solicitud fue actualizado.";
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                TempData["Error"] = "No se encontró la solicitud.";
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                TempData["Error"] = "No tienes permiso para modificar esa solicitud.";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                _logger.LogWarning(ex, "No se pudo actualizar la solicitud {InquiryId}.", id);
+                TempData["Error"] = "No fue posible actualizar la solicitud. Inténtalo más tarde.";
+            }
 
-            TempData["Success"] = $"El estado de la solicitud de {inquiry.Name} fue actualizado a '{status}'.";
-            return Redirect(returnUrl ?? Url.Action(nameof(Dashboard))!);
+            return LocalRedirect(destination);
         }
     }
 }

@@ -21,6 +21,21 @@ namespace RealEase.Infrastructure.Repositories
             return await _dbSet.ToListAsync();
         }
 
+        public Task<List<Payment>> GetByTenantIdAsync(Guid tenantId) =>
+            _dbSet.AsNoTracking().Where(payment => payment.TenantId == tenantId).ToListAsync();
+
+        public Task<List<Payment>> GetByAgentIdAsync(Guid agentId) =>
+            (from payment in _context.Payments.AsNoTracking()
+             join contract in _context.Contracts.AsNoTracking() on payment.ContractId equals (long?)contract.Id
+             where contract.AgentId == agentId
+             select payment).ToListAsync();
+
+        public Task<bool> BelongsToAgentAsync(long paymentId, Guid agentId) =>
+            (from payment in _context.Payments.AsNoTracking()
+             join contract in _context.Contracts.AsNoTracking() on payment.ContractId equals (long?)contract.Id
+             where payment.Id == paymentId && contract.AgentId == agentId
+             select payment.Id).AnyAsync();
+
         public override async Task<Payment?> GetByIdAsync(long id)
         {
             return await _dbSet.FirstOrDefaultAsync(p => p.Id == id);
@@ -29,7 +44,6 @@ namespace RealEase.Infrastructure.Repositories
         public async Task<Payment> CreateAsync(Payment payment)
         {
             await _dbSet.AddAsync(payment);
-            await _context.SaveChangesAsync();
             return payment;
         }
 
@@ -37,7 +51,6 @@ namespace RealEase.Infrastructure.Repositories
         {
             var existing = await GetByIdAsync(payment.Id);
             _context.Entry(existing!).CurrentValues.SetValues(payment);
-            await _context.SaveChangesAsync();
             return existing!;
         }
 
@@ -46,7 +59,6 @@ namespace RealEase.Infrastructure.Repositories
             var payment = await GetByIdAsync(id);
             if (payment == null) return false;
             _dbSet.Remove(payment);
-            await _context.SaveChangesAsync();
             return true;
         }
 

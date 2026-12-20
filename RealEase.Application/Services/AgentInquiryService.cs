@@ -6,8 +6,19 @@ using RealEase.Persistence.Context;
 
 namespace RealEase.Application.Services;
 
+public enum InquiryUpdateResult
+{
+    Updated,
+    NotFound,
+    Forbidden,
+    InvalidStatus
+}
+
 public sealed class AgentInquiryService(RealEaseDbContext dbContext)
 {
+    // Valores con los que la base guarda el rol de agente (ver UserRoles.Normalize).
+    private static readonly string[] AgentStorageRoles = ["host", "agent", "agente", "agente de ventas"];
+
     public async Task<AgentInquiryResponseDto?> CreateAsync(
         AgentInquiryDto dto,
         CancellationToken cancellationToken = default)
@@ -20,7 +31,10 @@ public sealed class AgentInquiryService(RealEaseDbContext dbContext)
 
             property = await dbContext.Properties.AsNoTracking()
                 .SingleOrDefaultAsync(candidate => candidate.Id == dto.PropertyId, cancellationToken);
-            if (property is null || !string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase))
+
+            if (property is null || !string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase) ||
+                (property.Status is not null && !new[] { "active", "available", "disponible" }
+                    .Contains(property.Status, StringComparer.OrdinalIgnoreCase)))
                 throw new ArgumentException("The selected rental property is not available.", nameof(dto));
         }
         else if (dto.PropertyId.HasValue)
@@ -28,23 +42,25 @@ public sealed class AgentInquiryService(RealEaseDbContext dbContext)
             throw new ArgumentException("A seller inquiry cannot include a rental property.", nameof(dto));
         }
 
-        var users = await dbContext.Users.AsNoTracking()
-            .Where(user => user.IsActive)
+        // Solo se cargan agentes activos, no todos los usuarios.
+        var agents = await dbContext.Users.AsNoTracking()
+            .Where(user => user.IsActive && AgentStorageRoles.Contains(user.Role.ToLower()))
             .ToListAsync(cancellationToken);
 
         var agent = property?.OwnerId is Guid ownerId
-            ? users.FirstOrDefault(user =>
-                user.Id == ownerId && UserRoles.Normalize(user.Role) == UserRoles.Agent)
+            ? agents.FirstOrDefault(user => user.Id == ownerId)
             : null;
+        // Una solicitud de alquiler pertenece al agente de esa propiedad.
+        if (dto.Intent == "rent" && agent is null)
+            return null;
 
         var location = property?.City;
         if (agent is null)
         {
             location = string.IsNullOrWhiteSpace(location) ? dto.Location.Trim() : location.Trim();
-            agent = users.FirstOrDefault(user =>
-                UserRoles.Normalize(user.Role) == UserRoles.Agent &&
-                (user.ServiceArea?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                    .Any(area => string.Equals(area, location, StringComparison.OrdinalIgnoreCase)) ?? false));
+            agent = agents.FirstOrDefault(user =>
+                user.ServiceArea?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    .Any(area => string.Equals(area, location, StringComparison.OrdinalIgnoreCase)) ?? false);
         }
 
         if (agent is null)
@@ -60,9 +76,10 @@ public sealed class AgentInquiryService(RealEaseDbContext dbContext)
             Message = string.IsNullOrWhiteSpace(dto.Message) ? null : dto.Message.Trim(),
             PropertyId = property?.Id,
             AgentId = agent.Id,
-            Status = "pending",
+            Status = InquiryStatuses.Pending,
             CreatedAt = DateTime.UtcNow
         };
+
         dbContext.AgentInquiries.Add(inquiry);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -72,5 +89,68 @@ public sealed class AgentInquiryService(RealEaseDbContext dbContext)
             AgentEmail = agent.Email,
             AgentPhoneNumber = agent.PhoneNumber
         };
+    }
+
+    /// <summary>
+    /// Lista solicitudes. Con <paramref name="agentId"/> null se devuelven todas (uso de administrador).
+    /// </summary>
+    public async Task<List<AgentInquiryDetailsDto>> GetAsync(
+        Guid? agentId,
+        string? status,
+        CancellationToken cancellationToken = default)
+    {
+        var query = dbContext.AgentInquiries.AsNoTracking();
+
+        if (agentId.HasValue)
+            query = query.Where(inquiry => inquiry.AgentId == agentId.Value);
+
+        var normalizedStatus = InquiryStatuses.Normalize(status);
+        if (normalizedStatus is not null)
+            query = query.Where(inquiry => inquiry.Status.ToLower() == normalizedStatus);
+
+        return await query
+            .OrderByDescending(inquiry => inquiry.CreatedAt)
+            .Select(inquiry => new AgentInquiryDetailsDto
+            {
+                Id = inquiry.Id,
+                Name = inquiry.Name,
+                Email = inquiry.Email,
+                PhoneNumber = inquiry.PhoneNumber,
+                Location = inquiry.Location,
+                Intent = inquiry.Intent,
+                Message = inquiry.Message,
+                PropertyId = inquiry.PropertyId,
+                AgentId = inquiry.AgentId,
+                Status = inquiry.Status,
+                CreatedAt = inquiry.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Cambia el estado de una solicitud. Un agente solo puede cambiar las solicitudes asignadas a él;
+    /// con <paramref name="agentId"/> null (administrador) se permite cualquiera.
+    /// </summary>
+    public async Task<InquiryUpdateResult> UpdateStatusAsync(
+        long id,
+        string status,
+        Guid? agentId,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedStatus = InquiryStatuses.Normalize(status);
+        if (normalizedStatus is null)
+            return InquiryUpdateResult.InvalidStatus;
+
+        var inquiry = await dbContext.AgentInquiries
+            .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        if (inquiry is null)
+            return InquiryUpdateResult.NotFound;
+
+        if (agentId.HasValue && inquiry.AgentId != agentId.Value)
+            return InquiryUpdateResult.Forbidden;
+
+        inquiry.Status = normalizedStatus;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return InquiryUpdateResult.Updated;
     }
 }

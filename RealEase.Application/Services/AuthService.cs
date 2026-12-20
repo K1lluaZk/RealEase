@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Supabase.Gotrue;
 using RealEase.Application.Dtos.Supabase;
 using RealEase.Domain.Models.Supabase;
@@ -20,9 +22,12 @@ namespace RealEase.Application.Services
     {
         private readonly Supabase.Client _supabase;
 
-        public AuthService(Supabase.Client supabase)
+        private readonly ILogger<AuthService> _logger;
+
+        public AuthService(Supabase.Client supabase, ILogger<AuthService> logger)
         {
             _supabase = supabase ?? throw new ArgumentNullException(nameof(supabase));
+            _logger = logger;
         }
 
         /// <summary>
@@ -89,13 +94,13 @@ namespace RealEase.Application.Services
             if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
                 throw new ArgumentException("Email and password are required.");
 
+            var timer = Stopwatch.StartNew();
             var session = await _supabase.Auth.SignIn(request.Email, request.Password);
+            _logger.LogInformation("Supabase Auth sign-in completed in {ElapsedMs} ms.", timer.ElapsedMilliseconds);
             if (session?.User?.Id == null)
             {
                 throw new UnauthorizedAccessException("Invalid email or password.");
             }
-
-            var profile = await GetProfileAsync(session.User.Id);
 
             return new AuthResponse
             {
@@ -103,8 +108,7 @@ namespace RealEase.Application.Services
                 RefreshToken = session.RefreshToken ?? string.Empty,
                 UserId = session.User.Id,
                 Email = session.User.Email ?? request.Email,
-                FullName = profile is null ? null : JoinName(profile.FirstName, profile.LastName),
-                Role = profile?.Role ?? "guest"
+                Role = string.Empty
             };
         }
 

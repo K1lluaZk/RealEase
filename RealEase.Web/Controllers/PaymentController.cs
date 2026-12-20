@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using RealEase.Web.Helpers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using RealEase.Web.Services;
 using RealEase.Application.Dtos.Payment;
@@ -25,10 +26,28 @@ namespace RealEase.Web.Controllers
             {
                 return View(await _api.GetPaymentsAsync(cancellationToken));
             }
-            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudieron cargar pagos desde la API.");
-                ViewData["ApiError"] = "No se pudieron cargar los datos. Comprueba que RealEase.API esté activa y que su conexión a la base de datos funcione.";
+                ViewData["ApiError"] = exception.StatusCode switch
+                {
+                    System.Net.HttpStatusCode.Unauthorized => "La sesión de acceso a pagos expiró. Cierra sesión y vuelve a entrar.",
+                    System.Net.HttpStatusCode.Forbidden => "Tu cuenta no tiene permiso para consultar estos pagos.",
+                    { } statusCode when (int)statusCode >= 500 => $"La API de RealEase respondió con un error ({(int)statusCode}). Revisa la conexión de la API con la base de datos.",
+                    _ => "No se pudo conectar con la API de RealEase. Comprueba que esté activa y que Api:BaseUrl apunte a ella."
+                };
+                return View(new List<PaymentDto>());
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "La API tardó demasiado al cargar pagos.");
+                ViewData["ApiError"] = "La consulta de pagos superó el tiempo de espera. Inténtalo de nuevo en unos segundos.";
+                return View(new List<PaymentDto>());
+            }
+            catch (System.Text.Json.JsonException exception)
+            {
+                _logger.LogWarning(exception, "La API devolvió una respuesta de pagos inválida.");
+                ViewData["ApiError"] = "La API devolvió datos de pagos en un formato inesperado.";
                 return View(new List<PaymentDto>());
             }
         }
@@ -65,7 +84,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo registrar el pago mediante la API.");
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -82,7 +101,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo actualizar el pago {PaymentId} mediante la API.", dto.Id);
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 

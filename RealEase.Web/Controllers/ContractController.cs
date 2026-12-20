@@ -1,8 +1,10 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using RealEase.Web.Helpers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using RealEase.Web.Services;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Domain.Models;
+using RealEase.Web.ViewsModels;
 
 namespace RealEase.Web.Controllers
 {
@@ -65,7 +67,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo crear el contrato mediante la API.");
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -82,7 +84,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo actualizar el contrato {ContractId} mediante la API.", dto.Id);
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -95,9 +97,25 @@ namespace RealEase.Web.Controllers
 
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
         [HttpGet]
-        public IActionResult Create()
+        public async Task<IActionResult> Create(CancellationToken cancellationToken)
         {
-            return View();
+            var viewModel = new ContractCreateViewModel();
+            try
+            {
+                var options = await _api.GetContractFormOptionsAsync(cancellationToken);
+                viewModel = new ContractCreateViewModel
+                {
+                    Clients = options.Clients,
+                    Properties = options.Properties
+                };
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar clientes y propiedades para crear el contrato.");
+                ViewData["ApiError"] = "No se pudieron cargar los clientes y propiedades. Comprueba que la API esté activa.";
+            }
+
+            return View(viewModel);
         }
 
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]

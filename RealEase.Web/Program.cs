@@ -42,20 +42,49 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 return;
             }
 
+            // El login ya verificó el rol en la API. Revalidarlo periódicamente limita
+            // consultas repetidas al navegar y mantiene acotada la revocación en Web.
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (context.Properties.Items.TryGetValue("role_checked_at", out var checkedAt) &&
+                long.TryParse(checkedAt, out var timestamp) && timestamp <= now && now - timestamp < 30)
+                return;
+
             var dbContext = context.HttpContext.RequestServices.GetRequiredService<RealEaseDbContext>();
-            var user = await dbContext.Users.AsNoTracking()
-                .SingleOrDefaultAsync(candidate => candidate.Id == userId, context.HttpContext.RequestAborted);
+            RealEase.Domain.Entities.User? user;
+            try
+            {
+                user = await dbContext.Users.AsNoTracking()
+                    .SingleOrDefaultAsync(candidate => candidate.Id == userId, context.HttpContext.RequestAborted);
+            }
+            catch (Exception exception) when (exception is NpgsqlException ||
+                exception is InvalidOperationException { InnerException: NpgsqlException or TimeoutException })
+            {
+                context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("SessionValidation")
+                    .LogWarning(exception, "No se pudo validar la sesión con PostgreSQL.");
+                context.RejectPrincipal();
+                return;
+            }
             var currentRole = UserRoles.Normalize(user?.Role);
             if (user is null || !user.IsActive || currentRole is null || currentRole != sessionRole)
             {
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
             }
+            context.Properties.Items["role_checked_at"] = now.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            context.ShouldRenew = true;
         };
     });
 builder.Services.AddAuthorization();
 
-var apiBaseUrl = (builder.Configuration["Api:BaseUrl"] ?? "https://localhost:7012/").TrimEnd('/') + "/";
+var configuredApiBaseUrl = builder.Configuration["Api:BaseUrl"];
+var apiBaseUrl = string.IsNullOrWhiteSpace(configuredApiBaseUrl)
+    ? builder.Environment.IsDevelopment()
+        ? "http://localhost:5035/"
+        : throw new InvalidOperationException(
+            "Falta Api:BaseUrl. Configura la variable de entorno Api__BaseUrl con la URL HTTPS de RealEase.API.")
+    : configuredApiBaseUrl.TrimEnd('/') + "/";
 if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiUri))
 {
     throw new InvalidOperationException("Api:BaseUrl debe ser una URL absoluta de la API.");
@@ -66,6 +95,11 @@ builder.Services.AddHttpClient<RealEaseApiClient>(client =>
 {
     client.BaseAddress = apiUri;
     client.Timeout = TimeSpan.FromSeconds(15);
+}).AddHttpMessageHandler<UserAccessTokenHandler>();
+builder.Services.AddHttpClient("ContractForm", client =>
+{
+    client.BaseAddress = apiUri;
+    client.Timeout = TimeSpan.FromSeconds(35);
 }).AddHttpMessageHandler<UserAccessTokenHandler>();
 
 var webConnectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -87,6 +121,9 @@ catch (ArgumentException exception)
         "Usa el formato Host=...;Port=5432;Database=...;Username=...;Password=...;SSL Mode=Require.",
         exception);
 }
+
+webConnectionString = DatabaseConnection.Configure(webConnectionString, builder.Configuration.GetValue<int?>("Database:PortOverride"),
+    builder.Configuration.GetValue<bool>("Database:DisableClientPooling"));
 
 builder.Services.AddDbContext<RealEaseDbContext>(options =>
     options.UseNpgsql(webConnectionString).UseSnakeCaseNamingConvention());

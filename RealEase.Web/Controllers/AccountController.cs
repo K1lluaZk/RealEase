@@ -54,10 +54,17 @@ public sealed class AccountController(
                 {
                     IsPersistent = false,
                     AllowRefresh = false,
-                    ExpiresUtc = result.ExpiresAt
+                    ExpiresUtc = result.ExpiresAt,
+                    Items = { ["role_checked_at"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture) }
                 });
 
             return RedirectToLocal(model.ReturnUrl);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "El servicio de acceso agotó el tiempo de espera.");
+            ModelState.AddModelError(string.Empty, "El servicio de acceso está tardando demasiado. Inténtalo de nuevo.");
+            return View(model);
         }
         catch (HttpRequestException exception)
         {

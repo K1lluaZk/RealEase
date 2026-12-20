@@ -27,22 +27,9 @@ namespace RealEase.WebAPI.Controllers
         [HttpGet]
         public async Task<ActionResult<List<VisitDto>>> GetAll()
         {
-            var visits = await _visitService.GetAllVisitsAsync();
-            if (User.IsInRole(UserRoles.Client) &&
-                Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var clientId))
-                visits = visits.Where(visit => visit.UserId == clientId).ToList();
-            else if (User.IsInRole(UserRoles.Agent))
-            {
-                if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId))
-                    return Forbid();
-
-                var properties = await _propertyService.GetAllPropertiesAsync();
-                var managedPropertyIds = properties
-                    .Where(property => property.OwnerId == agentId)
-                    .Select(property => property.Id)
-                    .ToHashSet();
-                visits = visits.Where(visit => managedPropertyIds.Contains(visit.PropertyId)).ToList();
-            }
+            var visits = await GetVisitsVisibleToCurrentUserAsync();
+            if (visits is null)
+                return Forbid();
 
             return Ok(visits);
         }
@@ -75,9 +62,28 @@ namespace RealEase.WebAPI.Controllers
                     return Forbid();
 
                 dto.UserId = clientId;
-                dto.Status = "pending";
+                dto.Status = VisitStatuses.Pending;
             }
-            var visitId = await _visitService.AddVisitAsync(dto);
+            else if (dto.Status is not null && VisitStatuses.Normalize(dto.Status) is null)
+            {
+                return BadRequest(InvalidStatusMessage);
+            }
+
+            if (dto.VisitDate == default || ToUtc(dto.VisitDate) <= DateTime.UtcNow)
+                return BadRequest("La visita debe programarse para una fecha y hora futuras.");
+
+            if (await _visitService.HasScheduleConflictAsync(dto.PropertyId, dto.VisitDate))
+                return Conflict("Ya hay una visita programada para esa propiedad en un horario cercano. Elige otra hora.");
+
+            long visitId;
+            try
+            {
+                visitId = await _visitService.AddVisitAsync(dto);
+            }
+            catch (VisitScheduleConflictException exception)
+            {
+                return Conflict(exception.Message);
+            }
             if (visitId == 0) return BadRequest("No se pudo agendar la visita.");
 
             return CreatedAtAction(nameof(GetById), new { id = visitId }, visitId);
@@ -99,7 +105,25 @@ namespace RealEase.WebAPI.Controllers
                 dto.PropertyId = existingVisit.PropertyId;
             }
 
-            var result = await _visitService.UpdateVisitAsync(dto);
+            if (VisitStatuses.Normalize(dto.Status) is null)
+                return BadRequest(InvalidStatusMessage);
+
+            if (dto.VisitDate == default)
+                return BadRequest("La visita requiere una fecha.");
+
+            if (VisitStatuses.Normalize(dto.Status) != VisitStatuses.Cancelled &&
+                await _visitService.HasScheduleConflictAsync(dto.PropertyId, dto.VisitDate, dto.Id))
+                return Conflict("Ya hay una visita programada para esa propiedad en un horario cercano. Elige otra hora.");
+
+            bool result;
+            try
+            {
+                result = await _visitService.UpdateVisitAsync(dto);
+            }
+            catch (VisitScheduleConflictException exception)
+            {
+                return Conflict(exception.Message);
+            }
             if (!result) return NotFound("Visita no encontrada para actualizar.");
             return NoContent();
         }
@@ -120,25 +144,44 @@ namespace RealEase.WebAPI.Controllers
             [FromQuery] Guid? clientId,
             [FromQuery] string? status)
         {
-            var visits = await _visitService.GetFilteredVisitsAsync(visitDate, propertyId, clientId, status);
-            if (User.IsInRole(UserRoles.Client) &&
-                Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentClientId))
-                visits = visits.Where(visit => visit.UserId == currentClientId).ToList();
-            else if (User.IsInRole(UserRoles.Agent))
-            {
-                if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId))
-                    return Forbid();
+            var visibleVisits = await GetVisitsVisibleToCurrentUserAsync();
+            if (visibleVisits is null)
+                return Forbid();
+            var visits = visibleVisits.AsEnumerable();
+            if (visitDate.HasValue)
+                visits = visits.Where(visit => visit.VisitDate.Date == visitDate.Value.Date);
+            if (propertyId.HasValue)
+                visits = visits.Where(visit => visit.PropertyId == propertyId.Value);
+            if (clientId.HasValue)
+                visits = visits.Where(visit => visit.UserId == clientId.Value);
+            if (!string.IsNullOrWhiteSpace(status))
+                visits = visits.Where(visit => string.Equals(visit.Status, status, StringComparison.OrdinalIgnoreCase));
 
-                var properties = await _propertyService.GetAllPropertiesAsync();
-                var managedPropertyIds = properties
-                    .Where(property => property.OwnerId == agentId)
-                    .Select(property => property.Id)
-                    .ToHashSet();
-                visits = visits.Where(visit => managedPropertyIds.Contains(visit.PropertyId)).ToList();
-            }
-
-            return Ok(visits);
+            return Ok(visits.ToList());
         }
+
+        private async Task<List<VisitDto>?> GetVisitsVisibleToCurrentUserAsync()
+        {
+            if (User.IsInRole(UserRoles.Admin))
+                return await _visitService.GetAllVisitsAsync();
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return null;
+            if (User.IsInRole(UserRoles.Client))
+                return await _visitService.GetVisitsForClientAsync(userId);
+            if (User.IsInRole(UserRoles.Agent))
+                return await _visitService.GetVisitsForAgentAsync(userId);
+            return null;
+        }
+
+        private static readonly string InvalidStatusMessage =
+            $"Estado de visita no válido. Usa: {string.Join(", ", VisitStatuses.All)}.";
+
+        private static DateTime ToUtc(DateTime value) => value.Kind switch
+        {
+            DateTimeKind.Local => value.ToUniversalTime(),
+            DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+            _ => value
+        };
 
         private bool IsCurrentClient(Guid userId) =>
             Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentClientId) &&

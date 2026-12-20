@@ -1,21 +1,26 @@
-﻿using System;
+﻿using RealEase.Domain.Models;
+using Microsoft.Extensions.Logging;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using RealEase.Infrastructure.Core;         // <-- Corregido (Infraestructure con 'es')
 using RealEase.Infrastructure.Repositories;
 using RealEase.Application.Dtos.User;
+using RealEase.Application.Dtos.Contract;
 using RealEase.Domain.Entities;
 
 namespace RealEase.Application.Services
 {
     public class UserService
     {
+        private readonly ILogger<UserService> _logger;
         private readonly UnitOfWork _unitOfWork;
         private readonly UserRepository _userRepository;
 
-        public UserService(UnitOfWork unitOfWork, UserRepository userRepository)
+        public UserService(UnitOfWork unitOfWork, UserRepository userRepository, ILogger<UserService> logger)
         {
+            _logger = logger;
             _unitOfWork = unitOfWork;
             _userRepository = userRepository;
         }
@@ -42,6 +47,15 @@ namespace RealEase.Application.Services
             }
 
             return userDtos;
+        }
+
+        public async Task<List<ContractClientDto>> GetActiveContractClientsAsync()
+        {
+            var clients = await _userRepository.GetActiveClientsAsync();
+            return clients.Select(user => new ContractClientDto(
+                user.Id,
+                $"{user.FirstName} {user.LastName}".Trim(),
+                user.Email)).ToList();
         }
 
         public async Task<UserDto?> GetUserByIdAsync(Guid id) // ¡Cambiado a Guid!
@@ -91,8 +105,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return user.Id;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en UserService.AddUserAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return Guid.Empty;
             }
@@ -126,8 +141,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en UserService.UpdateUserAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }
@@ -153,8 +169,9 @@ namespace RealEase.Application.Services
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
             }
-            catch
+            catch (Exception exception)
             {
+                _logger.LogError(exception, "Error en UserService.DeleteUserAsync.");
                 await _unitOfWork.RollbackTransactionAsync();
                 return false;
             }
@@ -162,23 +179,22 @@ namespace RealEase.Application.Services
 
         public async Task<List<UserDto>> GetFilteredUsersAsync(string? name, string? role, bool? isActive = null)
         {
-            var users = await _userRepository.GetAllAsync();
-            var query = users.AsQueryable();
-
-            if (!string.IsNullOrEmpty(name))
+            // Acepta tanto el rol de la aplicación (client/agent/admin) como el guardado (guest/host/administrator).
+            string[]? storageRoles = null;
+            if (!string.IsNullOrWhiteSpace(role))
             {
-                query = query.Where(u =>
-                    u.FirstName.Contains(name, StringComparison.OrdinalIgnoreCase) ||
-                    u.LastName.Contains(name, StringComparison.OrdinalIgnoreCase));
+                var normalized = UserRoles.Normalize(role);
+                storageRoles = normalized switch
+                {
+                    UserRoles.Client => ["guest", "client", "cliente"],
+                    UserRoles.Agent => ["host", "agent", "agente", "agente de ventas"],
+                    UserRoles.Admin => ["administrator", "admin", "administrador"],
+                    _ => [role.Trim().ToLowerInvariant()]
+                };
             }
 
-            if (!string.IsNullOrEmpty(role))
-                query = query.Where(u => u.Role.Equals(role, StringComparison.OrdinalIgnoreCase));
-
-            if (isActive.HasValue)
-                query = query.Where(u => u.IsActive == isActive.Value);
-
-            return query.Select(u => new UserDto
+            var users = await _userRepository.GetFilteredAsync(name, storageRoles, isActive);
+            return users.Select(u => new UserDto
             {
                 Id = u.Id,
                 FirstName = u.FirstName,

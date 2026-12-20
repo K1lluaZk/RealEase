@@ -1,3 +1,4 @@
+using RealEase.Web.Helpers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using RealEase.Domain.Models;
@@ -75,7 +76,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo cargar la lista de usuarios mediante la API.");
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -104,7 +105,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo filtrar la lista de usuarios mediante la API.");
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -120,7 +121,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo crear el perfil de usuario mediante la API.");
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -136,7 +137,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo actualizar el perfil {UserId} mediante la API.", dto.Id);
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -147,13 +148,24 @@ namespace RealEase.Web.Controllers
             try
             {
                 await _api.DeleteAsync($"api/Users/{id}", cancellationToken);
-                return Ok();
+                if (IsAjaxRequest())
+                    return Ok();
+
+                TempData["Success"] = "Usuario eliminado.";
+                return RedirectToAction(nameof(Index));
             }
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo eliminar el perfil {UserId} mediante la API.", id);
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                if (IsAjaxRequest())
+                    return this.ApiError(exception);
+
+                TempData["Error"] = "No se pudo eliminar el usuario. Revisa si tiene contratos, visitas o pagos asociados.";
+                return RedirectToAction(nameof(Index));
             }
         }
+
+        private bool IsAjaxRequest() =>
+            string.Equals(Request.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
     }
 }

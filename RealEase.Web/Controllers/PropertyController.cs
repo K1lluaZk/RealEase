@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using RealEase.Web.Helpers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using RealEase.Domain.Models;
 using RealEase.Web.Services;
@@ -6,7 +7,8 @@ using RealEase.Application.Dtos.Property;
 
 namespace RealEase.Web.Controllers
 {
-    [Authorize(Roles = UserRoles.Admin)]
+    // Administradores gestionan todas las propiedades; agentes, solo las suyas (la API lo valida).
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
     public class PropertiesController : Controller
     {
         private readonly RealEaseApiClient _api;
@@ -22,7 +24,9 @@ namespace RealEase.Web.Controllers
         {
             try
             {
-                return View(await _api.GetPropertiesAsync(cancellationToken));
+                return View(User.IsInRole(UserRoles.Admin)
+                    ? await _api.GetPropertiesAsync(cancellationToken)
+                    : await _api.GetAgentPropertiesAsync(cancellationToken));
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
@@ -32,7 +36,6 @@ namespace RealEase.Web.Controllers
             }
         }
 
-        [Authorize(Roles = UserRoles.Admin)]
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteFromApi(long id, CancellationToken cancellationToken)
@@ -45,13 +48,14 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo eliminar la propiedad {PropertyId} mediante la API.", id);
-                TempData["Error"] = "No se pudo eliminar la propiedad. Revisa si tiene contratos o visitas asociados.";
+                TempData["Error"] = exception.StatusCode == System.Net.HttpStatusCode.Forbidden
+                    ? "Solo puedes eliminar tus propias propiedades."
+                    : "No se pudo eliminar la propiedad. Revisa si tiene contratos o visitas asociados.";
             }
 
             return RedirectToAction(nameof(Index));
         }
 
-        [Authorize(Roles = UserRoles.Admin)]
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateFromApi([FromBody] PropertyDto dto, CancellationToken cancellationToken)
@@ -64,11 +68,10 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo crear la propiedad mediante la API.");
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
-        [Authorize(Roles = UserRoles.Admin)]
         [HttpPut]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateFromApi([FromBody] PropertyDto dto, CancellationToken cancellationToken)
@@ -81,7 +84,7 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo actualizar la propiedad {PropertyId} mediante la API.", dto.Id);
-                return StatusCode((int)(exception.StatusCode ?? System.Net.HttpStatusCode.BadGateway));
+                return this.ApiError(exception);
             }
         }
 
@@ -92,28 +95,40 @@ namespace RealEase.Web.Controllers
             return dto == null ? NotFound() : View(ToEntity(dto));
         }
 
-        [Authorize(Roles = UserRoles.Admin)]
         [HttpGet]
         public IActionResult Create()
         {
             return View();
         }
 
-        [Authorize(Roles = UserRoles.Admin)]
         [HttpGet]
         public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
         {
-            var dto = await _api.GetPropertyAsync(id, cancellationToken);
-            return dto == null ? NotFound() : View(ToEntity(dto));
+            try
+            {
+                var dto = await _api.GetManagedPropertyAsync(id, cancellationToken);
+                return dto == null ? NotFound() : View(ToEntity(dto));
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                return Forbid();
+            }
         }
 
-        [Authorize(Roles = UserRoles.Admin)]
         [HttpGet]
         public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
         {
-            var dto = await _api.GetPropertyAsync(id, cancellationToken);
-            return dto == null ? NotFound() : View(ToEntity(dto));
+            try
+            {
+                var dto = await _api.GetManagedPropertyAsync(id, cancellationToken);
+                return dto == null ? NotFound() : View(ToEntity(dto));
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                return Forbid();
+            }
         }
+
 
         private static RealEase.Domain.Entities.Property ToEntity(PropertyDto dto) => new()
         {
