@@ -1,89 +1,257 @@
 @model List<RealEase.Application.Dtos.Property.PropertyDto>
 @using RealEase.Domain.Models
+@using RealEase.Web.Helpers
 
 @{
-    ViewData["Title"] = "Propiedades";
+    ViewData["Title"] = "Gestión de Propiedades";
+    var rentCount = Model.Count(p => !string.Equals(p.ListingType, "sale", StringComparison.OrdinalIgnoreCase));
+    var saleCount = Model.Count(p => string.Equals(p.ListingType, "sale", StringComparison.OrdinalIgnoreCase));
+    var availableCount = Model.Count(p => string.IsNullOrWhiteSpace(p.Status) || string.Equals(p.Status, "Disponible", StringComparison.OrdinalIgnoreCase) || string.Equals(p.Status, "available", StringComparison.OrdinalIgnoreCase));
 }
 
-<div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
-    <div><h1 class="h2 mb-1">@(User.IsInRole(UserRoles.Admin) ? "Propiedades" : "Mis propiedades")</h1><p class="text-secondary mb-0">Catálogo conectado a la API de RealEase.</p></div>
-    @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+<div class="container-xl re-page-shell">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-decoration-none text-secondary">Inicio</a></li>
+            <li class="breadcrumb-item"><a asp-controller="Agent" asp-action="Dashboard" class="text-decoration-none text-secondary">Panel</a></li>
+            <li class="breadcrumb-item active text-success fw-semibold" aria-current="page">Propiedades</li>
+        </ol>
+    </nav>
+
+    <!-- Admin Header -->
+    <div class="re-admin-header mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <span class="edit-page-icon">
+                    <i class="bi bi-buildings-fill"></i>
+                </span>
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1 fw-bold text-uppercase" style="font-size: 0.72rem;">
+                            <i class="bi bi-shield-lock-fill me-1"></i> Portafolio Inmobiliario
+                        </span>
+                        <span class="text-secondary small">Catálogo sincronizado con RealEase API</span>
+                    </div>
+                    <h1 class="h2 fw-extrabold text-dark mb-0">@(User.IsInRole(UserRoles.Admin) ? "Gestión de Propiedades" : "Mis Propiedades")</h1>
+                </div>
+            </div>
+
+            @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+            {
+                <div>
+                    <a asp-action="Create" class="btn btn-realease px-4">
+                        <i class="bi bi-plus-circle-fill"></i> Nueva Propiedad
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (TempData["Success"] is string success) { <div class="alert alert-success rounded-4 shadow-sm mb-4"><i class="bi bi-check-circle-fill me-2"></i>@success</div> }
+    @if (TempData["Error"] is string error) { <div class="alert alert-danger rounded-4 shadow-sm mb-4"><i class="bi bi-exclamation-triangle-fill me-2"></i>@error</div> }
+    @if (ViewData["ApiError"] is string apiError) { <div class="alert alert-warning rounded-4 shadow-sm mb-4"><i class="bi bi-exclamation-circle-fill me-2"></i>@apiError</div> }
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Total Inmuebles</span>
+                    <h3 class="fw-extrabold text-dark mb-0">@Model.Count</h3>
+                    <small class="text-muted">En catálogo general</small>
+                </div>
+                <span class="re-kpi-icon bg-dark-subtle text-dark"><i class="bi bi-buildings"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">En Alquiler</span>
+                    <h3 class="fw-extrabold text-success mb-0">@rentCount</h3>
+                    <small class="text-muted">Tarifa por noche</small>
+                </div>
+                <span class="re-kpi-icon bg-success-subtle text-success"><i class="bi bi-key-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">En Venta</span>
+                    <h3 class="fw-extrabold text-primary mb-0">@saleCount</h3>
+                    <small class="text-muted">Compraventa directa</small>
+                </div>
+                <span class="re-kpi-icon bg-primary-subtle text-primary"><i class="bi bi-house-heart-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Disponibles</span>
+                    <h3 class="fw-extrabold text-dark mb-0">@availableCount</h3>
+                    <small class="text-muted">Listas para publicar</small>
+                </div>
+                <span class="re-kpi-icon bg-info-subtle text-info-emphasis"><i class="bi bi-patch-check-fill"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Toolbar -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-4" style="border: 1px solid var(--re-border) !important;">
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md-5">
+                <div class="input-group search-filter-box rounded-pill bg-light px-2 border">
+                    <span class="input-group-text bg-transparent border-0 text-secondary ps-2"><i class="bi bi-search"></i></span>
+                    <input id="propertySearch" class="form-control border-0 bg-transparent ps-1" placeholder="Buscar por título, ciudad o dirección..." />
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <select id="propertyListingType" class="form-select rounded-pill bg-light border filter-select">
+                    <option value="">Todas las operaciones</option>
+                    <option value="rent">En Alquiler</option>
+                    <option value="sale">En Venta</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <select id="propertyStatus" class="form-select rounded-pill bg-light border filter-select">
+                    <option value="">Todos los estados</option>
+                    @foreach (var status in Model.Select(p => p.Status).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct())
+                    {
+                        <option value="@status">@status</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-2 text-md-end">
+                <span id="propertyVisibleCount" class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-2 fw-semibold">
+                    @Model.Count registro(s)
+                </span>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Count == 0)
     {
-        <a asp-action="Create" class="btn btn-success">＋ Nueva propiedad</a>
+        <div class="re-empty-state">
+            <span class="re-empty-icon bg-success-subtle text-success"><i class="bi bi-building-add"></i></span>
+            <h4 class="fw-bold text-dark mb-1">No hay propiedades registradas</h4>
+            <p class="text-secondary small max-w-md mx-auto mb-3">Comienza agregando el primer inmueble al catálogo para mostrarlo en alquiler o venta.</p>
+            @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+            {
+                <a asp-action="Create" class="btn btn-realease"><i class="bi bi-plus-lg"></i> Crear propiedad</a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 row-cols-xxl-4 g-4" id="propertyList">
+            @foreach (var property in Model)
+            {
+                var isSale = string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase);
+                var price = isSale ? property.SalePrice : property.PricePerNight;
+                var image = PropertyImageHelper.GetImageUrl(property.Images?.FirstOrDefault(), property.Id, property.PropertyType);
+
+                <div class="col admin-property-item"
+                     data-search="@($"{property.Title} {property.Address} {property.City}".ToLowerInvariant())"
+                     data-status="@property.Status"
+                     data-listing="@(isSale ? "sale" : "rent")">
+                    <article class="card h-100 property-card shadow-sm rounded-4 overflow-hidden">
+                        <div class="property-img-wrapper position-relative">
+                            <img src="@image" class="property-thumb-img w-100 object-fit-cover" alt="@property.Title" loading="lazy" />
+                            <div class="position-absolute top-0 start-0 m-3 d-flex flex-wrap gap-1.5">
+                                <span class="badge @(isSale ? "bg-primary" : "bg-success") rounded-pill px-2.5 py-1.5 fw-bold shadow-sm">
+                                    @(isSale ? "Venta" : "Alquiler")
+                                </span>
+                                @if (!string.IsNullOrWhiteSpace(property.PropertyType))
+                                {
+                                    <span class="badge bg-dark bg-opacity-75 backdrop-blur rounded-pill px-2.5 py-1.5 fw-medium text-white">
+                                        @property.PropertyType
+                                    </span>
+                                }
+                            </div>
+                            <span class="badge bg-white text-dark border rounded-pill px-2.5 py-1 position-absolute top-0 end-0 m-3 fw-semibold shadow-sm">
+                                @(property.Status ?? "Disponible")
+                            </span>
+                        </div>
+
+                        <div class="card-body p-3.5 d-flex flex-column">
+                            <div class="d-flex align-items-baseline gap-1 mb-1">
+                                <strong class="fs-5 fw-extrabold @(isSale ? "text-primary" : "text-success")">
+                                    @(price?.ToString("C0") ?? "Consultar")
+                                </strong>
+                                @if (!isSale && price.HasValue)
+                                {
+                                    <span class="small text-secondary">/ noche</span>
+                                }
+                            </div>
+                            <h2 class="h6 fw-bold text-dark text-truncate mb-1" title="@property.Title">@property.Title</h2>
+                            <p class="small text-secondary text-truncate mb-3">
+                                <i class="bi bi-geo-alt text-success me-1"></i>@(string.IsNullOrWhiteSpace(property.City) ? "" : $"{property.City} · ")@property.Address
+                            </p>
+
+                            <div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top">
+                                <span class="text-muted small">ID #@property.Id</span>
+                                <div class="d-inline-flex gap-1.5">
+                                    <a asp-action="Details" asp-route-id="@property.Id" class="re-action-btn" title="Ver publicación">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@property.Id" class="re-action-btn" title="Editar propiedad">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <form asp-action="DeleteFromApi" asp-route-id="@property.Id" method="post" class="d-inline" onsubmit="return confirm('¿Confirmas eliminar esta propiedad?');">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="re-action-btn re-action-btn--danger" title="Eliminar propiedad">
+                                                <i class="bi bi-trash3"></i>
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            }
+        </div>
+        <div id="noPropertyMatches" class="re-empty-state mt-4 d-none">
+            <span class="re-empty-icon bg-light text-secondary"><i class="bi bi-search"></i></span>
+            <h5 class="fw-bold text-dark mb-1">Sin coincidencias</h5>
+            <p class="text-secondary small mb-0">Ninguna propiedad coincide con los criterios seleccionados.</p>
+        </div>
     }
 </div>
 
-@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
-@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
-@if (ViewData["ApiError"] is string apiError) { <div class="alert alert-warning">@apiError</div> }
-
-<div class="card border-0 shadow-sm mb-4"><div class="card-body">
-    <div class="row g-2 align-items-center">
-        <div class="col-md"><input id="propertySearch" class="form-control" placeholder="Buscar por nombre o dirección" /></div>
-        <div class="col-sm-6 col-md-3"><select id="propertyStatus" class="form-select"><option value="">Todos los estados</option>@foreach (var status in Model.Select(p => p.Status).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct()) { <option value="@status">@status</option> }</select></div>
-        <div class="col-auto"><span class="text-secondary small">@Model.Count registro(s)</span></div>
-    </div>
-</div></div>
-
-@if (Model.Count == 0)
-{
-    <div class="card border-0 shadow-sm"><div class="card-body py-5 text-center text-secondary">No hay propiedades registradas.</div></div>
-}
-else
-{
-    <div class="row g-4" id="propertyList">
-        @foreach (var property in Model)
-        {
-            var image = property.Images?.FirstOrDefault();
-            var isSale = string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase);
-            var price = isSale ? property.SalePrice : property.PricePerNight;
-            <div class="col-md-6 col-xl-4 property-card" data-search="@($"{property.Title} {property.Address}".ToLowerInvariant())" data-status="@property.Status">
-                <article class="card h-100 border-0 shadow-sm overflow-hidden">
-                    @if (!string.IsNullOrWhiteSpace(image)) { <img src="@image" class="card-img-top" alt="@property.Title" style="height:210px;object-fit:cover" /> }
-                    else { <div class="bg-light d-flex align-items-center justify-content-center text-secondary" style="height:210px">Sin fotografía</div> }
-                    <div class="card-body d-flex flex-column">
-                        <div class="d-flex justify-content-between gap-2 mb-2"><span class="badge text-bg-light">@property.PropertyType</span><span class="badge text-bg-success">@property.Status</span></div>
-                        <h2 class="h5 mb-1">@property.Title</h2>
-                        <p class="small text-secondary mb-3">@property.Address</p>
-                        <div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top">
-                            <strong>@(price?.ToString("C0") ?? "Consultar precio") @if (!isSale && price.HasValue) { <span class="small text-secondary fw-normal">/ noche</span> }</strong>
-                            <div class="d-flex gap-2">
-                                <a asp-action="Details" asp-route-id="@property.Id" class="btn btn-sm btn-outline-secondary">Ver</a>
-                                @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
-                                {
-                                    <a asp-action="Edit" asp-route-id="@property.Id" class="btn btn-sm btn-outline-primary">Editar</a>
-                                    <form asp-action="DeleteFromApi" asp-route-id="@property.Id" method="post" onsubmit="return confirm('¿Eliminar esta propiedad?');"><button class="btn btn-sm btn-outline-danger">Eliminar</button></form>
-                                }
-                            </div>
-                        </div>
-                    </div>
-                </article>
-            </div>
-        }
-    </div>
-    <div id="noPropertyMatches" class="alert alert-light text-center mt-3 d-none">No hay propiedades que coincidan con la búsqueda.</div>
-}
-
 @section Scripts {
-<script>
-(() => {
-    const search = document.getElementById('propertySearch');
-    const status = document.getElementById('propertyStatus');
-    const cards = [...document.querySelectorAll('.property-card')];
-    const empty = document.getElementById('noPropertyMatches');
-    function filter() {
-        const query = (search?.value || '').trim().toLocaleLowerCase();
-        const state = status?.value || '';
-        let visible = 0;
-        cards.forEach(card => {
-            const show = card.dataset.search.includes(query) && (!state || card.dataset.status === state);
-            card.classList.toggle('d-none', !show);
-            if (show) visible++;
-        });
-        empty?.classList.toggle('d-none', visible > 0);
-    }
-    search?.addEventListener('input', filter);
-    status?.addEventListener('change', filter);
-})();
-</script>
+    <script>
+        (() => {
+            const search = document.getElementById('propertySearch');
+            const status = document.getElementById('propertyStatus');
+            const listing = document.getElementById('propertyListingType');
+            const cards = [...document.querySelectorAll('.admin-property-item')];
+            const empty = document.getElementById('noPropertyMatches');
+            const countBadge = document.getElementById('propertyVisibleCount');
+
+            function filter() {
+                const query = (search?.value || '').trim().toLowerCase();
+                const state = status?.value || '';
+                const op = listing?.value || '';
+                let visible = 0;
+
+                cards.forEach(card => {
+                    const show = card.dataset.search.includes(query)
+                        && (!state || card.dataset.status === state)
+                        && (!op || card.dataset.listing === op);
+                    card.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+
+                if (countBadge) countBadge.textContent = `${visible} registro(s)`;
+                empty?.classList.toggle('d-none', visible > 0);
+            }
+
+            search?.addEventListener('input', filter);
+            status?.addEventListener('change', filter);
+            listing?.addEventListener('change', filter);
+        })();
+    </script>
 }

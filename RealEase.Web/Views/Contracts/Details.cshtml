@@ -6,20 +6,59 @@
     ViewData["Title"] = "Detalles del contrato";
 }
 
-<div class="page-heading">
-    <div><span class="eyebrow">Contratos · #@Model.Id</span><h1>Detalles del contrato</h1><p>Revisa las partes, la vigencia y el monto acordado.</p></div>
-    <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver a contratos</a>
-</div>
-<div class="detail-card card border-0">
-    <div class="detail-card-header"><span class="detail-icon"><i class="bi bi-file-earmark-text"></i></span><div><span class="eyebrow">Acuerdo #@Model.Id</span><h2>@Model.TotalAmount.ToString("C")</h2></div><span class="status-pill">@(Model.Status ?? "Sin estado")</span></div>
-    <div class="detail-grid">
-        <div><span>Cliente</span><strong class="text-break">@Model.ClientId</strong></div>
-        <div><span>Agente</span><strong class="text-break">@(Model.AgentId?.ToString() ?? "Sin agente")</strong></div>
-        <div><span>Propiedad</span><strong>#@Model.PropertyId</strong></div>
-        <div><span>Vigencia</span><strong>@Model.StartDate.ToString("d") – @Model.EndDate.ToString("d")</strong></div>
+<section class="re-crud-section">
+    <div class="page-heading">
+        <div>
+            <span class="eyebrow">Contratos · #@Model.Id</span>
+            <h1>Detalles del contrato</h1>
+            <p>Revisa las partes involucradas, vigencia y monto total acordado.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Volver a contratos
+        </a>
     </div>
-    @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
-    {
-        <div class="detail-actions"><a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-realease"><i class="bi bi-pencil-square"></i> Editar contrato</a></div>
-    }
-</div>
+
+    <div class="detail-card card border-0">
+        <div class="detail-card-header">
+            <span class="detail-icon"><i class="bi bi-file-earmark-text"></i></span>
+            <div>
+                <span class="eyebrow">Acuerdo #@Model.Id</span>
+                <h2>@Model.TotalAmount.ToString("C0")</h2>
+            </div>
+            <span class="status-pill">@(Model.Status ?? "Sin estado")</span>
+        </div>
+
+        <div class="detail-grid">
+            <div>
+                <span>Cliente / Inquilino</span>
+                <strong class="text-break font-monospace small">@Model.ClientId</strong>
+            </div>
+            <div>
+                <span>Agente Asignado</span>
+                <strong class="text-break font-monospace small">@(Model.AgentId?.ToString() ?? "Sin agente asignado")</strong>
+            </div>
+            <div>
+                <span>Propiedad</span>
+                <strong>
+                    <a asp-controller="Properties" asp-action="Details" asp-route-id="@Model.PropertyId" class="text-dark text-decoration-none hover-success">
+                        <i class="bi bi-house-door text-success me-1"></i>Propiedad #@Model.PropertyId
+                    </a>
+                </strong>
+            </div>
+            <div>
+                <span>Vigencia</span>
+                <strong>@Model.StartDate.ToString("dd/MM/yyyy") – @Model.EndDate.ToString("dd/MM/yyyy")</strong>
+            </div>
+        </div>
+
+        @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+        {
+            <div class="detail-actions">
+                <a asp-action="Index" class="btn btn-light border rounded-pill px-4 fw-semibold">Cerrar</a>
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-realease">
+                    <i class="bi bi-pencil-square"></i> Editar contrato
+                </a>
+            </div>
+        }
+    </div>
+</section>

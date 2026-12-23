@@ -1,188 +1,520 @@
 ﻿@using RealEase.Web.ViewsModels
-   @model UsersViewModel
+@model UsersViewModel
 
 @{
-    ViewData["Title"] = "User List";
-
-
+    ViewData["Title"] = "Gestión de Usuarios";
 }
 
-<style>
-    body {
-        background-color: #f5f5dc; /* beige */
-    }
-
-    .btn-green {
-        background-color: #4CAF50;
-        color: white;
-    }
-
-        .btn-green:hover {
-            background-color: #45a049;
-        }
-
-    .table-custom th {
-        background-color: #4CAF50;
-        color: white;
-    }
-
-    .text-green {
-        color: #4CAF50;
-    }
-</style>
-
-
-<div class="mb-4 mt-4">
+<div class="container-xl re-page-shell">
     @Html.AntiForgeryToken()
-    <input type="text" id="filterName" placeholder="Nombre" class="form-control mb-2" />
-    <input type="text" id="filterRole" placeholder="Rol" class="form-control mb-2" />
-    <select id="filterIsActive" class="form-control mb-2">
-        <option value="">Todos</option>
-        <option value="true">Activos</option>
-        <option value="false">Inactivos</option>
-    </select>
-    <button id="btnFilter" class="btn btn-primary">Filtrar</button>
-</div>
 
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-decoration-none text-secondary">Inicio</a></li>
+            <li class="breadcrumb-item"><a asp-controller="Agent" asp-action="Dashboard" class="text-decoration-none text-secondary">Panel</a></li>
+            <li class="breadcrumb-item active text-success fw-semibold" aria-current="page">Usuarios</li>
+        </ol>
+    </nav>
 
-<h2 class="text-green mb-4">Usuarios Registrados</h2>
-@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
-@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+    <!-- Admin Header -->
+    <div class="re-admin-header mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div class="d-flex align-items-start align-items-sm-center gap-3">
+                <span class="edit-page-icon">
+                    <i class="bi bi-people-fill"></i>
+                </span>
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1 fw-bold text-uppercase" style="font-size: 0.72rem;">
+                            <i class="bi bi-shield-lock-fill me-1"></i> Administración
+                        </span>
+                        <span class="text-secondary small">Control de cuentas, permisos y zonas de servicio</span>
+                    </div>
+                    <h1 class="h2 fw-extrabold text-dark mb-0">Gestión de Usuarios y Roles</h1>
+                </div>
+            </div>
 
-<a class="btn btn-green mb-3" id="addUserButton">➕ Agregar Usuario</a>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" id="btnRefreshUsers" class="btn btn-light border rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1.5" title="Recargar listado">
+                    <i class="bi bi-arrow-clockwise"></i> Actualizar
+                </button>
+                <a asp-controller="Users" asp-action="Create" class="btn btn-realease px-4">
+                    <i class="bi bi-person-plus-fill"></i> Nuevo Usuario
+                </a>
+            </div>
+        </div>
+    </div>
 
-<div class="card shadow-sm border-0">
-    <div class="card-body bg-white rounded-3">
-        <h4 class="text-secondary">Listado completo</h4>
-        <table class="table table-hover text-center table-bordered table-custom">
-            <thead>
-                <tr>
-                    <th>Id</th>
-                    <th>Nombres</th>
-                    <th>Apellidos</th>
-                    <th>Correo</th>
-                    <th>Teléfono</th>
-                    <th>Rol</th>
-                    <th>Activo</th>
-                    <th>Acciones</th>
-                </tr>
-            </thead>
-            <tbody id="UsersTableBody">
-                <tr>
-                    <td colspan="9">No se encontraron registros</td>
-                </tr>
-            </tbody>
-        </table>
+    <!-- Feedback Toast / Alert -->
+    @if (TempData["Success"] is string success) { <div class="alert alert-success rounded-4 shadow-sm mb-4"><i class="bi bi-check-circle-fill me-2"></i>@success</div> }
+    @if (TempData["Error"] is string error) { <div class="alert alert-danger rounded-4 shadow-sm mb-4"><i class="bi bi-exclamation-triangle-fill me-2"></i>@error</div> }
+    <div id="usersAlertBox" class="alert rounded-4 shadow-sm d-none align-items-center justify-content-between mb-4" role="alert">
+        <div class="d-flex align-items-center gap-2">
+            <i id="usersAlertIcon" class="bi bi-check-circle-fill fs-5"></i>
+            <span id="usersAlertText"></span>
+        </div>
+        <button type="button" class="btn-close" onclick="document.getElementById('usersAlertBox').classList.add('d-none')"></button>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Total Usuarios</span>
+                    <h3 class="fw-extrabold text-dark mb-0" id="kpiTotalUsers">—</h3>
+                    <small class="text-muted">Registrados en plataforma</small>
+                </div>
+                <span class="re-kpi-icon bg-primary-subtle text-primary">
+                    <i class="bi bi-people-fill"></i>
+                </span>
+            </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Cuentas Activas</span>
+                    <h3 class="fw-extrabold text-success mb-0" id="kpiActiveUsers">—</h3>
+                    <small class="text-muted" id="kpiInactiveNote">Con acceso habilitado</small>
+                </div>
+                <span class="re-kpi-icon bg-success-subtle text-success">
+                    <i class="bi bi-person-check-fill"></i>
+                </span>
+            </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Agentes Inmobiliarios</span>
+                    <h3 class="fw-extrabold text-dark mb-0" id="kpiAgentUsers">—</h3>
+                    <small class="text-muted">Asesores de zona</small>
+                </div>
+                <span class="re-kpi-icon bg-warning-subtle text-warning-emphasis">
+                    <i class="bi bi-briefcase-fill"></i>
+                </span>
+            </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Administradores</span>
+                    <h3 class="fw-extrabold text-dark mb-0" id="kpiAdminUsers">—</h3>
+                    <small class="text-muted" id="kpiClientNote">Gestión global</small>
+                </div>
+                <span class="re-kpi-icon" style="background:#eef2ff;color:#4338ca;">
+                    <i class="bi bi-shield-fill-check"></i>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-3.5 mb-4" style="border: 1px solid var(--re-border) !important;">
+        <div class="row g-3 align-items-center">
+            <!-- Role Quick Tabs -->
+            <div class="col-12 col-xl-auto">
+                <div class="nav nav-pills gap-1 bg-light p-1 rounded-pill border d-inline-flex flex-wrap" id="roleQuickTabs">
+                    <button type="button" class="nav-link active rounded-pill px-3 py-1.5 small fw-bold border-0" data-role="">
+                        Todos
+                    </button>
+                    <button type="button" class="nav-link rounded-pill px-3 py-1.5 small fw-semibold text-secondary border-0" data-role="admin">
+                        <i class="bi bi-shield-lock me-1"></i>Admins
+                    </button>
+                    <button type="button" class="nav-link rounded-pill px-3 py-1.5 small fw-semibold text-secondary border-0" data-role="agent">
+                        <i class="bi bi-briefcase me-1"></i>Agentes
+                    </button>
+                    <button type="button" class="nav-link rounded-pill px-3 py-1.5 small fw-semibold text-secondary border-0" data-role="client">
+                        <i class="bi bi-person me-1"></i>Clientes
+                    </button>
+                </div>
+            </div>
+
+            <!-- Search Input -->
+            <div class="col-12 col-md-6 col-xl">
+                <div class="input-group search-filter-box rounded-pill bg-light px-2 border">
+                    <span class="input-group-text bg-transparent border-0 text-secondary ps-2">
+                        <i class="bi bi-search"></i>
+                    </span>
+                    <input type="text" id="filterName" class="form-control border-0 bg-transparent ps-1" placeholder="Buscar por nombre, correo, teléfono, zona o UUID..." />
+                    <button type="button" id="btnClearSearch" class="btn btn-sm bg-transparent border-0 text-secondary d-none" title="Limpiar texto">
+                        <i class="bi bi-x-circle-fill"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Status Select -->
+            <div class="col-7 col-md-4 col-xl-2">
+                <select id="filterIsActive" class="form-select rounded-pill bg-light border filter-select">
+                    <option value="">Todos los estados</option>
+                    <option value="true">Solo activos</option>
+                    <option value="false">Solo inactivos</option>
+                </select>
+            </div>
+
+            <!-- Reset Button -->
+            <div class="col-5 col-md-2 col-xl-auto text-end">
+                <button type="button" id="btnResetFilters" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold w-100">
+                    <i class="bi bi-sliders me-1"></i> Limpiar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Users Data Table Card -->
+    <div class="re-table-card">
+        <div class="px-4 py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white">
+            <div class="d-flex align-items-center gap-2">
+                <h5 class="fw-bold text-dark mb-0">Directorio de Usuarios</h5>
+                <span id="usersCountBadge" class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-1 fw-semibold">
+                    Cargando...
+                </span>
+            </div>
+            <span class="text-muted small d-none d-sm-inline">
+                <i class="bi bi-info-circle me-1"></i> Haz clic en el UUID para copiarlo al portapapeles
+            </span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table re-table mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Usuario</th>
+                        <th>Contacto</th>
+                        <th>Rol</th>
+                        <th>Zona Asignada</th>
+                        <th>Estado</th>
+                        <th>Registro</th>
+                        <th class="text-end pe-4">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="UsersTableBody">
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-secondary">
+                            <div class="spinner-border text-success spinner-border-sm me-2" role="status"></div>
+                            Cargando directorio de usuarios...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
-
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteUserModal" tabindex="-1" aria-labelledby="deleteUserModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-body p-4 text-center">
+                <div class="mx-auto mb-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 56px; height: 56px; background: #fef2f2; color: #dc2626; font-size: 1.5rem;">
+                    <i class="bi bi-person-x-fill"></i>
+                </div>
+                <h5 class="fw-extrabold text-dark mb-1" id="deleteUserModalLabel">¿Eliminar este usuario?</h5>
+                <p class="text-secondary small mb-3">
+                    Estás a punto de eliminar el perfil de <strong class="text-dark" id="deleteModalUserName">este usuario</strong>. Esta acción revocará su acceso de forma permanente.
+                </p>
+                <div class="d-flex justify-content-center gap-2 mt-4">
+                    <button type="button" class="btn btn-light border rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">
+                        Cancelar
+                    </button>
+                    <button type="button" id="confirmDeleteUserBtn" class="btn btn-danger rounded-pill px-4 fw-bold">
+                        <i class="bi bi-trash3 me-1"></i> Sí, eliminar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 @section Scripts {
-
     <script>
-        $(document).ready(function () {
-            loadUsers();
+        (() => {
+            let allUsers = [];
+            let selectedRole = '';
+            let pendingDeleteId = null;
+            const deleteModalEl = document.getElementById('deleteUserModal');
+            const deleteModal = deleteModalEl ? new bootstrap.Modal(deleteModalEl) : null;
 
+            const avatarPalettes = [
+                { bg: '#ecfdf5', fg: '#047857', border: '#a7f3d0' },
+                { bg: '#eef2ff', fg: '#4338ca', border: '#c7d2fe' },
+                { bg: '#f0f9ff', fg: '#0369a1', border: '#bae6fd' },
+                { bg: '#fef3c7', fg: '#b45309', border: '#fde68a' },
+                { bg: '#fae8ff', fg: '#a21caf', border: '#f5d0fe' }
+            ];
 
-            $('#addUserButton').click(function () {
-                window.location.href = '@Url.Action("Create", "Users")';
-            });
-
-
-            $(document).on('click', '.delete-User', function () {
-                var userId = $(this).data('id');
-                if (confirm('Are you sure you want to delete this User?')) {
-                    $.ajax({
-                        url: '@Url.Action("DeleteFromApi", "Users")?id=' + encodeURIComponent(userId),
-                        type: 'POST',
-                        headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
-                        success: function () {
-                            alert('User deleted successfully');
-                            loadUsers();
-                        },
-                        error: function (error) {
-                            console.log('Error:', error);
-                        }
-                    });
-                }
-            });
-
-
-            $(document).on('click', '.edit-User', function () {
-                var userId = $(this).data('id');
-                window.location.href = '@Url.Action("Edit", "Users")/' + encodeURIComponent(userId);
-            });
-
-
-            $(document).on('click', '.view-User', function () {
-                var userId = $(this).data('id');
-                window.location.href = '@Url.Action("Details", "Users")/' + encodeURIComponent(userId);
-            });
-
-
-            $('#btnFilter').click(function () {
-                var name = $('#filterName').val();
-                var role = $('#filterRole').val();
-                var isActive = $('#filterIsActive').val();
-
-                $.ajax({
-                    url: '@Url.Action("FilterFromApi", "Users")',
-                    type: 'GET',
-                    data: {
-                        name: name,
-                        role: role,
-                        isActive: isActive
-                    },
-                    success: function (data) {
-                        renderUserTable(data);
-                    },
-                    error: function (error) {
-                        console.log('Error:', error);
-                    }
-                });
-            });
-        });
-
-
-        function loadUsers() {
-            $.ajax({
-                url: '@Url.Action("ListFromApi", "Users")',
-                type: 'GET',
-                success: function (data) {
-                    renderUserTable(data);
-                },
-                error: function (error) {
-                    console.log('Error:', error);
-                }
-            });
-        }
-
-        function renderUserTable(data) {
-            var tableBody = '';
-
-            if (data.length === 0) {
-                tableBody = '<tr><td colspan="8">No Records found</td></tr>';
-            } else {
-                $.each(data, function (index, user) {
-                    tableBody += '<tr>' +
-                        '<td>' + user.id + '</td>' +
-                        '<td>' + user.firstName + '</td>' +
-                        '<td>' + user.lastName + '</td>' +
-                        '<td>' + user.email + '</td>' +
-                        '<td>' + user.phoneNumber + '</td>' +
-                        '<td>' + user.role + '</td>' +
-                        '<td>' + (user.isActive ? 'Activo' : 'No activo') + '</td>' +
-                        '<td>' +
-                        '<a class="btn btn-warning edit-User" data-id="' + user.id + '">Editar</a> ' +
-                        '<a class="btn btn-info view-User" data-id="' + user.id + '">Detalles</a> ' +
-                        '<button class="btn btn-danger delete-User" data-id="' + user.id + '">Eliminar</button>' +
-                        '</td>' +
-                        '</tr>';
-                });
+            function escapeHtml(value) {
+                const div = document.createElement('div');
+                div.textContent = value ?? '';
+                return div.innerHTML;
             }
 
-            $('#UsersTableBody').html(tableBody);
-        }
+            function showAlert(message, type = 'success') {
+                const box = document.getElementById('usersAlertBox');
+                const icon = document.getElementById('usersAlertIcon');
+                const text = document.getElementById('usersAlertText');
+                box.className = `alert alert-${type} rounded-4 shadow-sm d-flex align-items-center justify-content-between mb-4`;
+                icon.className = type === 'success' ? 'bi bi-check-circle-fill fs-5' : 'bi bi-exclamation-triangle-fill fs-5';
+                text.textContent = message;
+            }
+
+            function normalizeRole(role) {
+                const r = (role || '').toString().trim().toLowerCase();
+                if (r === 'admin' || r === 'administrador' || r === 'administrator') return 'admin';
+                if (r === 'agent' || r === 'agente' || r === 'host') return 'agent';
+                return 'client';
+            }
+
+            function getRoleBadge(role) {
+                const norm = normalizeRole(role);
+                if (norm === 'admin') {
+                    return '<span class="re-role-badge re-role-admin"><i class="bi bi-shield-lock-fill"></i> Administrador</span>';
+                }
+                if (norm === 'agent') {
+                    return '<span class="re-role-badge re-role-agent"><i class="bi bi-briefcase-fill"></i> Agente</span>';
+                }
+                return '<span class="re-role-badge re-role-client"><i class="bi bi-person-fill"></i> Cliente</span>';
+            }
+
+            function getInitials(firstName, lastName, email) {
+                const f = (firstName || '').trim().charAt(0);
+                const l = (lastName || '').trim().charAt(0);
+                if (f || l) return (f + l).toUpperCase();
+                return ((email || 'U').trim().charAt(0)).toUpperCase();
+            }
+
+            function updateKpis(users) {
+                const total = users.length;
+                const active = users.filter(u => u.isActive).length;
+                const inactive = total - active;
+                const agents = users.filter(u => normalizeRole(u.role) === 'agent').length;
+                const admins = users.filter(u => normalizeRole(u.role) === 'admin').length;
+                const clients = total - agents - admins;
+
+                document.getElementById('kpiTotalUsers').textContent = total;
+                document.getElementById('kpiActiveUsers').textContent = active;
+                document.getElementById('kpiInactiveNote').textContent = inactive > 0 ? `${inactive} inactivo(s)` : '100% habilitados';
+                document.getElementById('kpiAgentUsers').textContent = agents;
+                document.getElementById('kpiAdminUsers').textContent = admins;
+                document.getElementById('kpiClientNote').textContent = `${clients} cliente(s) registrados`;
+            }
+
+            function applyFiltersAndRender() {
+                const query = (document.getElementById('filterName').value || '').trim().toLowerCase();
+                const activeFilter = document.getElementById('filterIsActive').value;
+
+                document.getElementById('btnClearSearch').classList.toggle('d-none', query.length === 0);
+
+                const filtered = allUsers.filter(u => {
+                    const roleMatch = !selectedRole || normalizeRole(u.role) === selectedRole;
+                    const statusMatch = activeFilter === '' || String(Boolean(u.isActive)) === activeFilter;
+                    const haystack = `${u.firstName || ''} ${u.lastName || ''} ${u.email || ''} ${u.phoneNumber || ''} ${u.serviceArea || ''} ${u.id || ''}`.toLowerCase();
+                    const queryMatch = !query || haystack.includes(query);
+                    return roleMatch && statusMatch && queryMatch;
+                });
+
+                renderUserTable(filtered);
+            }
+
+            function renderUserTable(data) {
+                const tbody = document.getElementById('UsersTableBody');
+                const badge = document.getElementById('usersCountBadge');
+                badge.textContent = `${data.length} ${data.length === 1 ? 'usuario' : 'usuarios'}`;
+
+                if (!data || data.length === 0) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="7" class="py-5 text-center">
+                                <div class="mx-auto mb-2 rounded-circle d-inline-flex align-items-center justify-content-center" style="width:52px;height:52px;background:#f1f5f9;color:#64748b;font-size:1.35rem;">
+                                    <i class="bi bi-people"></i>
+                                </div>
+                                <h6 class="fw-bold text-dark mb-1">No se encontraron usuarios</h6>
+                                <p class="text-secondary small mb-0">Ajusta los filtros de búsqueda o registra un nuevo perfil.</p>
+                            </td>
+                        </tr>`;
+                    return;
+                }
+
+                let rows = '';
+                data.forEach((user, idx) => {
+                    const palette = avatarPalettes[idx % avatarPalettes.length];
+                    const initials = escapeHtml(getInitials(user.firstName, user.lastName, user.email));
+                    const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Sin nombre';
+                    const shortId = (user.id || '').toString().substring(0, 8);
+                    const createdDate = user.createdAt
+                        ? new Date(user.createdAt).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' })
+                        : '—';
+
+                    const statusHtml = user.isActive
+                        ? '<span class="re-status-badge re-status-active"><span class="re-status-dot"></span> Activo</span>'
+                        : '<span class="re-status-badge re-status-inactive"><span class="re-status-dot"></span> Inactivo</span>';
+
+                    const zoneHtml = user.serviceArea
+                        ? `<span class="badge bg-light text-dark border rounded-pill px-2.5 py-1 fw-medium"><i class="bi bi-geo-alt text-success me-1"></i>${escapeHtml(user.serviceArea)}</span>`
+                        : '<span class="text-muted small">—</span>';
+
+                    const phoneHtml = user.phoneNumber
+                        ? `<a href="tel:${escapeHtml(user.phoneNumber)}" class="text-secondary text-decoration-none small d-block"><i class="bi bi-telephone me-1 text-muted"></i>${escapeHtml(user.phoneNumber)}</a>`
+                        : '<span class="text-muted small d-block"><i class="bi bi-telephone me-1"></i>Sin teléfono</span>';
+
+                    const detailsUrl = '@Url.Action("Details", "Users")/' + encodeURIComponent(user.id);
+                    const editUrl = '@Url.Action("Edit", "Users")/' + encodeURIComponent(user.id);
+
+                    rows += `
+                        <tr>
+                            <td class="ps-4">
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="re-avatar" style="background:${palette.bg};color:${palette.fg};border:1px solid ${palette.border};">
+                                        ${initials}
+                                    </span>
+                                    <div>
+                                        <a href="${detailsUrl}" class="fw-bold text-dark text-decoration-none hover-success d-block">
+                                            ${escapeHtml(fullName)}
+                                        </a>
+                                        <button type="button" class="btn btn-link p-0 text-muted text-decoration-none font-monospace copy-uuid-btn" style="font-size:0.75rem;" data-uuid="${escapeHtml(user.id)}" title="Copiar UUID completo">
+                                            <i class="bi bi-copy me-1"></i>${escapeHtml(shortId)}…
+                                        </button>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <a href="mailto:${escapeHtml(user.email)}" class="text-dark text-decoration-none fw-medium small d-block mb-0.5 hover-success">
+                                    <i class="bi bi-envelope me-1 text-success"></i>${escapeHtml(user.email)}
+                                </a>
+                                ${phoneHtml}
+                            </td>
+                            <td>${getRoleBadge(user.role)}</td>
+                            <td>${zoneHtml}</td>
+                            <td>${statusHtml}</td>
+                            <td class="text-secondary small text-nowrap">${escapeHtml(createdDate)}</td>
+                            <td class="text-end pe-4">
+                                <div class="d-inline-flex align-items-center gap-1.5">
+                                    <a href="${detailsUrl}" class="re-action-btn" title="Ver perfil completo">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <a href="${editUrl}" class="re-action-btn" title="Editar usuario">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <button type="button" class="re-action-btn re-action-btn--danger btn-prompt-delete" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(fullName)}" title="Eliminar usuario">
+                                        <i class="bi bi-trash3"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>`;
+                });
+
+                tbody.innerHTML = rows;
+            }
+
+            async function loadUsers() {
+                const tbody = document.getElementById('UsersTableBody');
+                try {
+                    const response = await fetch('@Url.Action("ListFromApi", "Users")');
+                    if (!response.ok) throw new Error('No se pudo obtener la lista de usuarios desde la API.');
+                    allUsers = await response.json() || [];
+                    updateKpis(allUsers);
+                    applyFiltersAndRender();
+                } catch (err) {
+                    console.error(err);
+                    document.getElementById('usersCountBadge').textContent = 'Sin conexión';
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="7" class="py-5 text-center">
+                                <i class="bi bi-wifi-off text-danger fs-2 d-block mb-2"></i>
+                                <h6 class="fw-bold text-dark mb-1">No se pudo conectar con la API de usuarios</h6>
+                                <p class="text-secondary small mb-3">Verifica que el servicio RealEase.API esté en ejecución e intenta de nuevo.</p>
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" onclick="document.getElementById('btnRefreshUsers').click()">
+                                    <i class="bi bi-arrow-clockwise me-1"></i> Reintentar
+                                </button>
+                            </td>
+                        </tr>`;
+                }
+            }
+
+            // Role tabs
+            document.querySelectorAll('#roleQuickTabs button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('#roleQuickTabs button').forEach(b => {
+                        b.classList.remove('active', 'fw-bold', 'bg-success', 'text-white');
+                        b.classList.add('text-secondary', 'fw-semibold');
+                    });
+                    btn.classList.add('active', 'fw-bold');
+                    btn.classList.remove('text-secondary');
+                    selectedRole = btn.dataset.role || '';
+                    applyFiltersAndRender();
+                });
+            });
+
+            document.getElementById('filterName').addEventListener('input', applyFiltersAndRender);
+            document.getElementById('filterIsActive').addEventListener('change', applyFiltersAndRender);
+
+            document.getElementById('btnClearSearch').addEventListener('click', () => {
+                document.getElementById('filterName').value = '';
+                applyFiltersAndRender();
+            });
+
+            document.getElementById('btnResetFilters').addEventListener('click', () => {
+                document.getElementById('filterName').value = '';
+                document.getElementById('filterIsActive').value = '';
+                const firstTab = document.querySelector('#roleQuickTabs button[data-role=""]');
+                firstTab?.click();
+                applyFiltersAndRender();
+            });
+
+            document.getElementById('btnRefreshUsers').addEventListener('click', loadUsers);
+
+            // Copy UUID & Delete modal delegation
+            document.addEventListener('click', e => {
+                const copyBtn = e.target.closest('.copy-uuid-btn');
+                if (copyBtn) {
+                    const uuid = copyBtn.dataset.uuid;
+                    navigator.clipboard?.writeText(uuid);
+                    showAlert(`UUID copiado al portapapeles: ${uuid}`, 'success');
+                    return;
+                }
+
+                const delBtn = e.target.closest('.btn-prompt-delete');
+                if (delBtn) {
+                    pendingDeleteId = delBtn.dataset.id;
+                    document.getElementById('deleteModalUserName').textContent = delBtn.dataset.name || 'este usuario';
+                    deleteModal?.show();
+                }
+            });
+
+            document.getElementById('confirmDeleteUserBtn').addEventListener('click', async function () {
+                if (!pendingDeleteId) return;
+                const btn = this;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Eliminando...';
+
+                try {
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const response = await fetch('@Url.Action("DeleteFromApi", "Users")?id=' + encodeURIComponent(pendingDeleteId), {
+                        method: 'POST',
+                        headers: {
+                            'RequestVerificationToken': token,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    if (!response.ok) throw new Error((await response.text()) || 'No se pudo eliminar el usuario.');
+                    deleteModal?.hide();
+                    showAlert('El usuario fue eliminado correctamente.', 'success');
+                    await loadUsers();
+                } catch (err) {
+                    console.error(err);
+                    deleteModal?.hide();
+                    showAlert('No se pudo eliminar el usuario. Verifica si tiene registros asociados.', 'danger');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-trash3 me-1"></i> Sí, eliminar';
+                    pendingDeleteId = null;
+                }
+            });
+
+            loadUsers();
+        })();
     </script>
 }

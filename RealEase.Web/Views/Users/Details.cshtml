@@ -3,67 +3,123 @@
 @model User
 
 @{
-    ViewData["Title"] = "Detalle de Usuario";
-    var role = UserRoles.Normalize(Model.Role) switch
-    {
-        UserRoles.Admin => "Administrador",
-        UserRoles.Agent => "Agente",
-        UserRoles.Client => "Cliente",
-        _ => Model.Role
-    };
-    var initials = $"{(Model.FirstName.Length > 0 ? Model.FirstName[0] : ' ')}{(Model.LastName.Length > 0 ? Model.LastName[0] : ' ')}".Trim();
+    ViewData["Title"] = "Perfil del Usuario";
+    var firstInitial = !string.IsNullOrWhiteSpace(Model.FirstName) ? Model.FirstName.Trim()[0].ToString() : "";
+    var lastInitial = !string.IsNullOrWhiteSpace(Model.LastName) ? Model.LastName.Trim()[0].ToString() : "";
+    var initials = string.IsNullOrWhiteSpace(firstInitial + lastInitial) ? "U" : (firstInitial + lastInitial).ToUpperInvariant();
+    var normRole = UserRoles.Normalize(Model.Role) ?? "client";
+    var roleLabel = normRole == UserRoles.Admin ? "Administrador" : normRole == UserRoles.Agent ? "Agente Inmobiliario" : "Cliente";
+    var roleClass = normRole == UserRoles.Admin ? "re-role-admin" : normRole == UserRoles.Agent ? "re-role-agent" : "re-role-client";
+    var roleIcon = normRole == UserRoles.Admin ? "bi-shield-lock-fill" : normRole == UserRoles.Agent ? "bi-briefcase-fill" : "bi-person-fill";
 }
 
-<section class="edit-page edit-page--user">
-    <div class="page-heading edit-page-heading">
-        <div class="edit-page-title">
-            <span class="edit-page-icon fw-bold">@(string.IsNullOrEmpty(initials) ? "?" : initials)</span>
-            <div><span class="eyebrow">Usuarios</span><h1>@Model.FirstName @Model.LastName</h1><p class="font-monospace">@Model.Email</p></div>
+<section class="re-crud-section">
+    <div class="page-heading">
+        <div>
+            <span class="eyebrow">Administración · Perfil de Usuario</span>
+            <h1>Detalles de la cuenta</h1>
+            <p>Información completa de identidad, contacto y permisos del usuario.</p>
         </div>
-        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver a usuarios</a>
+        <a asp-action="Index" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Volver al directorio
+        </a>
     </div>
 
-    <div class="form-surface card border-0">
-        <div class="form-surface-heading">
-            <span class="detail-icon"><i class="bi bi-person-vcard"></i></span>
+    <div class="detail-card card border-0">
+        <!-- Profile Header -->
+        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 pb-4 mb-4 border-bottom">
+            <div class="d-flex align-items-center gap-3">
+                <span class="re-avatar re-avatar-lg bg-success-subtle text-success border border-success-subtle">
+                    @initials
+                </span>
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <h2 class="h3 fw-extrabold text-dark mb-0">@Model.FirstName @Model.LastName</h2>
+                        <span class="re-role-badge @roleClass">
+                            <i class="bi @roleIcon"></i> @roleLabel
+                        </span>
+                    </div>
+                    <p class="text-secondary small mb-0">
+                        <i class="bi bi-envelope text-success me-1"></i> @Model.Email
+                    </p>
+                </div>
+            </div>
+
             <div>
-                <h2>Información del perfil</h2>
-                <p>
-                    @if (Model.IsActive)
-                    {
-                        <span class="badge bg-success-subtle text-success rounded-pill"><i class="bi bi-check-circle me-1"></i>Activo</span>
-                    }
-                    else
-                    {
-                        <span class="badge bg-secondary-subtle text-secondary rounded-pill"><i class="bi bi-slash-circle me-1"></i>Inactivo</span>
-                    }
-                </p>
+                @if (Model.IsActive)
+                {
+                    <span class="re-status-badge re-status-active">
+                        <span class="re-status-dot"></span> Cuenta Activa
+                    </span>
+                }
+                else
+                {
+                    <span class="re-status-badge re-status-inactive">
+                        <span class="re-status-dot"></span> Cuenta Inactiva
+                    </span>
+                }
             </div>
         </div>
 
-        <dl class="row mb-0">
-            <dt class="col-sm-4 text-secondary fw-semibold">Nombres</dt>
-            <dd class="col-sm-8">@Model.FirstName</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Apellidos</dt>
-            <dd class="col-sm-8">@Model.LastName</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Correo</dt>
-            <dd class="col-sm-8 font-monospace">@Model.Email</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Teléfono</dt>
-            <dd class="col-sm-8">@(string.IsNullOrEmpty(Model.PhoneNumber) ? "No asignado" : Model.PhoneNumber)</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Rol</dt>
-            <dd class="col-sm-8"><span class="badge text-bg-light border"><i class="bi bi-shield-check me-1"></i>@role</span></dd>
-            @if (!string.IsNullOrWhiteSpace(Model.ServiceArea))
-            {
-                <dt class="col-sm-4 text-secondary fw-semibold">Zonas que atiende</dt>
-                <dd class="col-sm-8">@Model.ServiceArea</dd>
-            }
-            <dt class="col-sm-4 text-secondary fw-semibold">Registrado</dt>
-            <dd class="col-sm-8">@Model.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</dd>
-        </dl>
+        <!-- Details Grid -->
+        <div class="detail-grid">
+            <div>
+                <span>Nombres</span>
+                <strong>@(string.IsNullOrWhiteSpace(Model.FirstName) ? "—" : Model.FirstName)</strong>
+            </div>
+            <div>
+                <span>Apellidos</span>
+                <strong>@(string.IsNullOrWhiteSpace(Model.LastName) ? "—" : Model.LastName)</strong>
+            </div>
+            <div>
+                <span>Correo Electrónico</span>
+                <strong class="text-break">
+                    <a href="mailto:@Model.Email" class="text-dark text-decoration-none hover-success">@Model.Email</a>
+                </strong>
+            </div>
+            <div>
+                <span>Teléfono / WhatsApp</span>
+                <strong>
+                    @if (!string.IsNullOrWhiteSpace(Model.PhoneNumber))
+                    {
+                        <a href="tel:@Model.PhoneNumber" class="text-dark text-decoration-none hover-success">@Model.PhoneNumber</a>
+                    }
+                    else
+                    {
+                        <span class="text-muted fw-normal">No registrado</span>
+                    }
+                </strong>
+            </div>
+            <div>
+                <span>Zonas que atiende</span>
+                <strong>@(string.IsNullOrWhiteSpace(Model.ServiceArea) ? "No aplica / Sin zona asignada" : Model.ServiceArea)</strong>
+            </div>
+            <div>
+                <span>Fecha de Registro</span>
+                <strong>@(Model.CreatedAt == default ? "—" : Model.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt"))</strong>
+            </div>
+            <div class="detail-grid-wide">
+                <span>Identificador Único (Supabase Auth UUID)</span>
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <strong class="font-monospace small text-break">@Model.Id</strong>
+                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-3 flex-shrink-0" onclick="navigator.clipboard?.writeText('@Model.Id'); this.innerHTML='<i class=\'bi bi-check2 text-success me-1\'></i>Copiado';">
+                        <i class="bi bi-copy me-1"></i> Copiar
+                    </button>
+                </div>
+            </div>
+        </div>
 
-        <div class="form-surface-actions">
-            <a asp-action="Index" class="btn btn-light">Volver</a>
-            <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-realease"><i class="bi bi-pencil-square"></i> Editar usuario</a>
+        <!-- Footer Actions -->
+        <div class="detail-actions">
+            <a asp-action="Delete" asp-route-id="@Model.Id" class="btn btn-outline-danger rounded-pill px-3.5 fw-semibold me-auto">
+                <i class="bi bi-trash3 me-1"></i> Eliminar
+            </a>
+            <a asp-action="Index" class="btn btn-light border rounded-pill px-4 fw-semibold">
+                Cerrar
+            </a>
+            <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-realease">
+                <i class="bi bi-pencil-square"></i> Editar usuario
+            </a>
         </div>
     </div>
 </section>

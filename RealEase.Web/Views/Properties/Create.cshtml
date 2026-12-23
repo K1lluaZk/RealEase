@@ -9,46 +9,59 @@
 <section class="edit-page edit-page--property">
     <div class="page-heading edit-page-heading">
         <div class="edit-page-title">
-            <span class="edit-page-icon"><i class="bi bi-house-add"></i></span>
-            <div><span class="eyebrow">Propiedades</span><h1>Crear propiedad</h1><p>Completa los datos para publicar un nuevo inmueble.</p></div>
+            <span class="edit-page-icon"><i class="bi bi-building-add"></i></span>
+            <div>
+                <span class="eyebrow">Administración · Propiedades</span>
+                <h1>Registrar nueva propiedad</h1>
+                <p>Completa la ficha técnica y comercial para publicar el inmueble en el catálogo.</p>
+            </div>
         </div>
-        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver a propiedades</a>
+        <a asp-action="Index" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Volver a propiedades
+        </a>
     </div>
 
     <form asp-action="Create" id="createPropertyForm" class="form-surface card border-0">
         @Html.AntiForgeryToken()
-        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-        <div class="form-surface-heading"><span class="detail-icon"><i class="bi bi-pencil-square"></i></span><div><h2>Detalles del inmueble</h2><p>Los datos claros ayudan a presentar mejor la propiedad.</p></div></div>
+        <div class="form-surface-heading">
+            <span class="detail-icon"><i class="bi bi-house-check"></i></span>
+            <div>
+                <h2>Información general del inmueble</h2>
+                <p>Incluye fotografías claras, ubicación precisa y modalidad de operación.</p>
+            </div>
+        </div>
+
+        <div id="createPropFeedback" class="alert alert-danger rounded-4 d-none mb-4" role="alert"></div>
 
         <div class="row g-3">
-            <div class="col-12">
-                <label asp-for="Title" class="form-label">Título del anuncio</label>
-                <input asp-for="Title" class="form-control" id="titleInput" placeholder="Ej. Casa en venta" />
-                <span asp-validation-for="Title" class="text-danger small"></span>
+            <div class="col-md-8">
+                <label asp-for="Title" class="form-label">Título del anuncio <span class="text-danger">*</span></label>
+                <input asp-for="Title" class="form-control" id="titleInput" placeholder="Ej. Apartamento moderno con terraza en Naco" required />
             </div>
-            <div class="col-12">
-                <label asp-for="ImageUrl" class="form-label">Enlace de la imagen (URL)</label>
-                <input asp-for="ImageUrl" type="url" class="form-control" id="imageUrlInput" placeholder="https://..." />
-                <span asp-validation-for="ImageUrl" class="text-danger small"></span>
-            </div>
-            <div class="col-12">
-                <label asp-for="Description" class="form-label">Descripción</label>
-                <textarea asp-for="Description" rows="4" class="form-control" id="descriptionInput" placeholder="Breve descripción..."></textarea>
-                <span asp-validation-for="Description" class="text-danger small"></span>
-            </div>
-            <div class="col-12">
-                <label asp-for="Address" class="form-label">Dirección exacta</label>
-                <input asp-for="Address" class="form-control" id="addressInput" placeholder="Ej. Calle Principal #123" />
-                <span asp-validation-for="Address" class="text-danger small"></span>
-            </div>
-            <div class="col-12">
-                <label asp-for="City" class="form-label">Ciudad o zona</label>
-                <input asp-for="City" class="form-control" id="cityInput" placeholder="Ej. Santo Domingo" />
-            </div>
+
             <div class="col-md-4">
-                <label asp-for="PropertyType" class="form-label">Tipo de inmueble</label>
-                <input asp-for="PropertyType" class="form-control" id="propertyTypeInput" placeholder="Ej. Apartamento..." />
-                <span asp-validation-for="PropertyType" class="text-danger small"></span>
+                <label asp-for="PropertyType" class="form-label">Tipo de inmueble <span class="text-danger">*</span></label>
+                <input asp-for="PropertyType" class="form-control" id="propertyTypeInput" placeholder="Apartamento, Casa, Villa..." required />
+            </div>
+
+            <div class="col-12">
+                <label asp-for="ImageUrl" class="form-label">Enlace de la imagen principal (URL)</label>
+                <input asp-for="ImageUrl" type="url" class="form-control" id="imageUrlInput" placeholder="https://ejemplo.com/fotografia.jpg" />
+            </div>
+
+            <div class="col-12">
+                <label asp-for="Description" class="form-label">Descripción detallada</label>
+                <textarea asp-for="Description" rows="4" class="form-control" id="descriptionInput" placeholder="Describe distribución, acabados, entorno y amenidades..."></textarea>
+            </div>
+
+            <div class="col-md-7">
+                <label asp-for="Address" class="form-label">Dirección exacta <span class="text-danger">*</span></label>
+                <input asp-for="Address" class="form-control" id="addressInput" placeholder="Ej. Av. Anacaona #42, Bella Vista" required />
+            </div>
+
+            <div class="col-md-5">
+                <label asp-for="City" class="form-label">Ciudad o sector <span class="text-danger">*</span></label>
+                <input asp-for="City" class="form-control" id="cityInput" placeholder="Ej. Santo Domingo" required />
             </div>
             <div class="col-md-4">
                 <label asp-for="ListingType" class="form-label">Operación</label>
@@ -58,29 +71,35 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <label asp-for="Status" class="form-label">Estado</label>
+                <label asp-for="Status" class="form-label">Estado inicial</label>
                 <select asp-for="Status" class="form-select" id="statusInput">
                     <option value="Disponible">Disponible</option>
                     <option value="Mantenimiento">Mantenimiento</option>
                     <option value="Ocupado">Ocupado</option>
                 </select>
-                <span asp-validation-for="Status" class="text-danger small"></span>
             </div>
+
             <div class="col-md-4" id="nightlyPriceField">
-                <label asp-for="PricePerNight" class="form-label">Precio por noche (USD)</label>
-                <input asp-for="PricePerNight" type="number" min="0" step="0.01" class="form-control" id="pricePerNightInput" placeholder="0.00" />
-                <span asp-validation-for="PricePerNight" class="text-danger small"></span>
+                <label asp-for="PricePerNight" class="form-label">Tarifa por noche (USD)</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light">$</span>
+                    <input asp-for="PricePerNight" type="number" min="0" step="0.01" class="form-control" id="pricePerNightInput" placeholder="0.00" />
+                </div>
             </div>
+
             <div class="col-md-4 d-none" id="salePriceField">
                 <label asp-for="SalePrice" class="form-label">Precio de venta (USD)</label>
-                <input asp-for="SalePrice" type="number" min="0" step="0.01" class="form-control" id="salePriceInput" placeholder="0.00" />
+                <div class="input-group">
+                    <span class="input-group-text bg-light">$</span>
+                    <input asp-for="SalePrice" type="number" min="0" step="0.01" class="form-control" id="salePriceInput" placeholder="0.00" />
+                </div>
             </div>
             <div class="col-12">
                 <div class="edit-supplement">
                     <div class="row g-3">
                         <div class="col-md-4">
-                            <label asp-for="Capacity" class="form-label">Capacidad</label>
-                            <input asp-for="Capacity" type="number" min="1" class="form-control" id="capacityInput" value="1" />
+                            <label asp-for="Capacity" class="form-label">Capacidad (personas)</label>
+                            <input asp-for="Capacity" type="number" min="1" class="form-control" id="capacityInput" value="2" />
                         </div>
                         <div class="col-md-4">
                             <label asp-for="Bedrooms" class="form-label">Habitaciones</label>
@@ -96,64 +115,88 @@
             @if (isAdmin)
             {
                 <div class="col-12">
-                    <label asp-for="OwnerId" class="form-label">ID del agente dueño</label>
-                    <input asp-for="OwnerId" type="text" class="form-control" id="ownerIdInput" placeholder="UUID del agente en Supabase Auth" />
-                    <span asp-validation-for="OwnerId" class="text-danger small"></span>
+                    <label asp-for="OwnerId" class="form-label">UUID del agente dueño <span class="text-secondary fw-normal">(opcional)</span></label>
+                    <input asp-for="OwnerId" type="text" class="form-control font-monospace" id="ownerIdInput" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
                 </div>
             }
         </div>
 
         <div class="form-surface-actions">
-            <a asp-action="Index" class="btn btn-light">Cancelar</a>
-            <button type="button" id="addPropertyButton" class="btn btn-realease"><i class="bi bi-check2-circle"></i> Guardar propiedad</button>
+            <a asp-action="Index" class="btn btn-light border rounded-pill px-4 fw-semibold">Cancelar</a>
+            <button type="submit" id="addPropertyButton" class="btn btn-realease">
+                <i class="bi bi-check2-circle"></i> Guardar propiedad
+            </button>
         </div>
     </form>
 </section>
 
-@section Scripts
-{
+@section Scripts {
     <script>
-        $(document).ready(function () {
-            $('#addPropertyButton').click(function (e) {
-                e.preventDefault();
-                var isSale = $('#listingTypeInput').val() === 'sale';
+        (() => {
+            const form = document.getElementById('createPropertyForm');
+            const listingSelect = document.getElementById('listingTypeInput');
+            const nightlyField = document.getElementById('nightlyPriceField');
+            const saleField = document.getElementById('salePriceField');
+            const submitBtn = document.getElementById('addPropertyButton');
+            const feedback = document.getElementById('createPropFeedback');
 
-                var newProperty = {
-                    Title: $('#titleInput').val(),
-                    Images: $('#imageUrlInput').val() ? [$('#imageUrlInput').val()] : [],
-                    Description: $('#descriptionInput').val(),
-                    Address: $('#addressInput').val(),
-                    City: $('#cityInput').val(),
-                    ListingType: $('#listingTypeInput').val(),
-                    PricePerNight: isSale ? 0 : (parseFloat($('#pricePerNightInput').val()) || 0),
-                    SalePrice: isSale && $('#salePriceInput').val() !== '' ? parseFloat($('#salePriceInput').val()) : null,
-                    MaxGuests: parseInt($('#capacityInput').val()) || 1,
-                    Bedrooms: parseInt($('#bedroomsInput').val()) || 0,
-                    Bathrooms: parseInt($('#bathroomsInput').val()) || 0,
-                    PropertyType: $('#propertyTypeInput').val(),
-                    Status: $('#statusInput').val(),
-                    OwnerId: $('#ownerIdInput').length ? ($('#ownerIdInput').val() || null) : null
+            const syncPriceFields = () => {
+                const isSale = listingSelect.value === 'sale';
+                nightlyField.classList.toggle('d-none', isSale);
+                saleField.classList.toggle('d-none', !isSale);
+            };
+            listingSelect.addEventListener('change', syncPriceFields);
+            syncPriceFields();
+
+            form.addEventListener('submit', async e => {
+                e.preventDefault();
+                if (!form.reportValidity()) return;
+
+                feedback.classList.add('d-none');
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...';
+
+                const isSale = listingSelect.value === 'sale';
+                const imgVal = document.getElementById('imageUrlInput').value.trim();
+                const saleVal = document.getElementById('salePriceInput').value;
+                const ownerInput = document.getElementById('ownerIdInput');
+
+                const newProperty = {
+                    Title: document.getElementById('titleInput').value.trim(),
+                    Images: imgVal ? [imgVal] : [],
+                    Description: document.getElementById('descriptionInput').value.trim(),
+                    Address: document.getElementById('addressInput').value.trim(),
+                    City: document.getElementById('cityInput').value.trim(),
+                    ListingType: listingSelect.value,
+                    PricePerNight: !isSale ? (parseFloat(document.getElementById('pricePerNightInput').value) || 0) : 0,
+                    SalePrice: isSale && saleVal !== '' ? parseFloat(saleVal) : null,
+                    MaxGuests: parseInt(document.getElementById('capacityInput').value) || 1,
+                    Bedrooms: parseInt(document.getElementById('bedroomsInput').value) || 0,
+                    Bathrooms: parseInt(document.getElementById('bathroomsInput').value) || 0,
+                    PropertyType: document.getElementById('propertyTypeInput').value.trim(),
+                    Status: document.getElementById('statusInput').value,
+                    OwnerId: ownerInput ? (ownerInput.value.trim() || null) : null
                 };
 
-                $.ajax({
-                    url: '@Url.Action("CreateFromApi", "Properties")',
-                    type: 'POST',
-                    headers: { 'RequestVerificationToken': $('input[name="__RequestVerificationToken"]').val() },
-                    contentType: 'application/json',
-                    data: JSON.stringify(newProperty),
-                    success: function () {
-                        window.location.href = '@Url.Action("Index")';
-                    },
-                    error: function (xhr) {
-                        alert(xhr.responseText || 'Hubo un error al registrar la propiedad.');
-                    }
-                });
+                try {
+                    const token = form.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const response = await fetch('@Url.Action("CreateFromApi", "Properties")', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': token
+                        },
+                        body: JSON.stringify(newProperty)
+                    });
+                    if (!response.ok) throw new Error((await response.text()) || 'No se pudo registrar la propiedad. Revisa los campos e intenta nuevamente.');
+                    window.location.href = '@Url.Action("Index", "Properties")';
+                } catch (err) {
+                    feedback.textContent = err.message;
+                    feedback.classList.remove('d-none');
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="bi bi-check2-circle"></i> Guardar propiedad';
+                }
             });
-        });
-        $('#listingTypeInput').on('change', function () {
-            const isSale = this.value === 'sale';
-            $('#nightlyPriceField').toggleClass('d-none', isSale);
-            $('#salePriceField').toggleClass('d-none', !isSale);
-        }).trigger('change');
+        })();
     </script>
 }

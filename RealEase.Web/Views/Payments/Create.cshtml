@@ -2,25 +2,78 @@
     ViewData["Title"] = "Registrar pago";
 }
 
-<div class="page-heading">
-    <div><span class="eyebrow">Pagos</span><h1>Registrar un pago</h1><p>Completa los datos del movimiento para guardarlo.</p></div>
-    <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver</a>
-</div>
-
-<form id="createPaymentForm" class="form-surface card border-0">
-    @Html.AntiForgeryToken()
-    <div class="form-surface-heading"><span class="detail-icon"><i class="bi bi-credit-card-2-front"></i></span><div><h2>Información del pago</h2><p>Los campos marcados son necesarios para registrar el pago.</p></div></div>
-    <div id="paymentFormError" class="alert alert-danger d-none" role="alert"></div>
-    <div class="row g-3">
-        <div class="col-md-6"><label for="contractIdInput" class="form-label">Contrato <span class="text-secondary">(opcional)</span></label><input id="contractIdInput" type="number" min="1" step="1" class="form-control" placeholder="ID del contrato" /></div>
-        <div class="col-md-6"><label for="tenantIdInput" class="form-label">UUID del inquilino</label><input id="tenantIdInput" class="form-control" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required /></div>
-        <div class="col-md-6"><label for="paymentDateInput" class="form-label">Fecha y hora</label><input id="paymentDateInput" type="datetime-local" class="form-control" required /></div>
-        <div class="col-md-6"><label for="amountInput" class="form-label">Monto</label><div class="input-group"><span class="input-group-text">$</span><input id="amountInput" type="number" min="0" step="0.01" class="form-control" placeholder="0.00" required /></div></div>
-        <div class="col-md-6"><label for="paymentMethodInput" class="form-label">Método de pago</label><select id="paymentMethodInput" class="form-select" required><option value="" selected disabled>Selecciona un método</option><option>Transferencia bancaria</option><option>Tarjeta</option><option>Efectivo</option><option>Otro</option></select></div>
-        <div class="col-md-6"><label for="statusInput" class="form-label">Estado</label><select id="statusInput" class="form-select"><option value="pending">Pendiente</option><option value="completed">Completado</option></select></div>
+<section class="re-crud-section">
+    <div class="page-heading">
+        <div class="edit-page-title">
+            <span class="edit-page-icon"><i class="bi bi-credit-card-2-front"></i></span>
+            <div>
+                <span class="eyebrow">Control Financiero · Pagos</span>
+                <h1>Registrar un pago</h1>
+                <p>Completa los datos de la transacción para emitir el registro.</p>
+            </div>
+        </div>
+        <a asp-action="Index" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Volver a pagos
+        </a>
     </div>
-    <div class="form-surface-actions"><a asp-action="Index" class="btn btn-light">Cancelar</a><button type="submit" class="btn btn-realease"><i class="bi bi-check2-circle"></i> Guardar pago</button></div>
-</form>
+
+    <form id="createPaymentForm" class="form-surface card border-0">
+        @Html.AntiForgeryToken()
+        <div class="form-surface-heading">
+            <span class="detail-icon"><i class="bi bi-cash-stack"></i></span>
+            <div>
+                <h2>Información del movimiento</h2>
+                <p>Asocia el pago a un inquilino y, opcionalmente, a su contrato activo.</p>
+            </div>
+        </div>
+
+        <div id="paymentFormError" class="alert alert-danger rounded-4 d-none" role="alert"></div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label for="contractIdInput" class="form-label">ID del contrato <span class="text-secondary fw-normal">(opcional)</span></label>
+                <input id="contractIdInput" type="number" min="1" step="1" class="form-control" placeholder="Ej. 12" />
+            </div>
+            <div class="col-md-6">
+                <label for="tenantIdInput" class="form-label">UUID del inquilino / cliente <span class="text-danger">*</span></label>
+                <input id="tenantIdInput" class="form-control font-monospace" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required />
+            </div>
+            <div class="col-md-6">
+                <label for="paymentDateInput" class="form-label">Fecha y hora <span class="text-danger">*</span></label>
+                <input id="paymentDateInput" type="datetime-local" class="form-control" required />
+            </div>
+            <div class="col-md-6">
+                <label for="amountInput" class="form-label">Monto <span class="text-danger">*</span></label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light">$</span>
+                    <input id="amountInput" type="number" min="0" step="0.01" class="form-control" placeholder="0.00" required />
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label for="paymentMethodInput" class="form-label">Método de pago <span class="text-danger">*</span></label>
+                <select id="paymentMethodInput" class="form-select" required>
+                    <option value="" selected disabled>Selecciona un método</option>
+                    <option>Transferencia bancaria</option>
+                    <option>Tarjeta</option>
+                    <option>Efectivo</option>
+                    <option>Otro</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="statusInput" class="form-label">Estado</label>
+                <select id="statusInput" class="form-select">
+                    <option value="pending">Pendiente</option>
+                    <option value="completed">Completado</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-surface-actions">
+            <a asp-action="Index" class="btn btn-light border rounded-pill px-4 fw-semibold">Cancelar</a>
+            <button type="submit" class="btn btn-realease"><i class="bi bi-check2-circle"></i> Guardar pago</button>
+        </div>
+    </form>
+</section>
 
 @section Scripts {
 <script>
