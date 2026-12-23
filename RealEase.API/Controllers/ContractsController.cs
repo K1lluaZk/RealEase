@@ -116,11 +116,11 @@ namespace RealEase.WebAPI.Controllers
                 dto.AgentId = agentId;
                 dto.Status = "pending";
             }
-            else if ((dto.AgentId ??= property.OwnerId).HasValue)
+            else if ((dto.AgentId ??= property.OwnerId) is Guid assignedAgentId)
             {
-                if (property.OwnerId != dto.AgentId)
+                if (property.OwnerId != assignedAgentId)
                     return BadRequest("El agente asignado debe ser el propietario de la propiedad.");
-                var agent = await _userService.GetUserByIdAsync(dto.AgentId.Value);
+                var agent = await _userService.GetUserByIdAsync(assignedAgentId);
                 if (agent is null || !agent.IsActive || UserRoles.Normalize(agent.Role) != UserRoles.Agent)
                     return BadRequest("El agente asignado debe ser una cuenta agente activa.");
             }
