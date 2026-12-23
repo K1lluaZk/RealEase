@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Npgsql;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using RealEase.Application.Dtos.Supabase;
 using RealEase.Application.Services;
@@ -21,6 +22,7 @@ public sealed class AuthController(
 {
     [AllowAnonymous]
     [HttpPost("login")]
+    [EnableRateLimiting("auth-login")]
     public async Task<ActionResult<LoginResponse>> Login(
         [FromBody] LoginUserRequest request,
         CancellationToken cancellationToken)
