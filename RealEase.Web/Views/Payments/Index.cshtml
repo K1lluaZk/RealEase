@@ -22,6 +22,12 @@
         </div>
 
         <div class="d-flex gap-2">
+            @if (User.IsInRole(UserRoles.Client))
+            {
+                <a asp-controller="Client" asp-action="Dashboard" class="btn btn-outline-dark rounded-pill px-3 fw-semibold">
+                    <i class="bi bi-arrow-left me-1"></i> Mi Panel
+                </a>
+            }
             @if (User.IsInRole(UserRoles.Agent))
             {
                 <a asp-controller="Agent" asp-action="Dashboard" class="btn btn-outline-dark rounded-pill px-3 fw-semibold">
@@ -109,9 +115,24 @@
                 <tbody id="paymentTableBody">
                     @foreach (var payment in Model)
                     {
-                        var isCompleted = string.Equals(payment.Status, "completed", StringComparison.OrdinalIgnoreCase) || string.Equals(payment.Status, "pagado", StringComparison.OrdinalIgnoreCase);
+                        var normStatus = PaymentStatuses.Normalize(payment.Status);
+                        var isCompleted = normStatus == PaymentStatuses.Completed || string.Equals(payment.Status, "pagado", StringComparison.OrdinalIgnoreCase);
+                        var isPending = normStatus == PaymentStatuses.Pending;
+                        var statusLabel = normStatus switch
+                        {
+                            PaymentStatuses.Completed => "Confirmado",
+                            PaymentStatuses.Pending => "En verificación",
+                            PaymentStatuses.Failed => "Rechazado",
+                            PaymentStatuses.Refunded => "Reembolsado",
+                            _ => payment.Status
+                        };
+                        var statusBadge = isCompleted
+                            ? "bg-success-subtle text-success"
+                            : normStatus == PaymentStatuses.Failed
+                                ? "bg-danger-subtle text-danger"
+                                : "bg-warning-subtle text-warning-emphasis";
 
-                        <tr class="payment-row" data-search="@($"{payment.Id} {payment.ContractId} {payment.TenantId} {payment.Status} {payment.PaymentMethod}".ToLowerInvariant())">
+                        <tr class="payment-row" data-search="@($"{payment.Id} {payment.ContractId} {payment.TenantId} {payment.Status} {statusLabel} {payment.PaymentMethod}".ToLowerInvariant())">
                             <td class="ps-3 fw-bold text-dark">#@payment.Id</td>
                             <td>
                                 @if (payment.ContractId is long contractId)
@@ -126,7 +147,7 @@
                                 }
                             </td>
                             <td class="small text-truncate" style="max-width: 160px;" title="@payment.TenantId">
-                                <i class="bi bi-person text-muted me-1"></i> @payment.TenantId
+                                <i class="bi bi-person text-muted me-1"></i> @(payment.TenantId == Guid.Empty ? "Sin cliente" : payment.TenantId.ToString())
                             </td>
                             <td class="small text-nowrap">
                                 @payment.PaymentDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt")
@@ -140,12 +161,33 @@
                                 </span>
                             </td>
                             <td>
-                                <span class="badge @(isCompleted ? "bg-success-subtle text-success" : "bg-warning-subtle text-warning-emphasis") rounded-pill px-2.5 py-1">
-                                    @payment.Status
+                                <span class="badge @statusBadge rounded-pill px-2.5 py-1">
+                                    @statusLabel
                                 </span>
                             </td>
                             <td class="text-end pe-3">
                                 <div class="d-inline-flex gap-1.5">
+                                    @if (isPending && (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent)))
+                                    {
+                                        <form asp-action="Verify" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@payment.Id" />
+                                            <input type="hidden" name="status" value="@PaymentStatuses.Completed" />
+                                            <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Payments")" />
+                                            <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 fw-semibold" title="Confirmar pago">
+                                                <i class="bi bi-check2"></i>
+                                            </button>
+                                        </form>
+                                        <form asp-action="Verify" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@payment.Id" />
+                                            <input type="hidden" name="status" value="@PaymentStatuses.Failed" />
+                                            <input type="hidden" name="returnUrl" value="@Url.Action("Index", "Payments")" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Rechazar pago">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </form>
+                                    }
                                     <a asp-action="Details" asp-route-id="@payment.Id" class="btn btn-sm btn-light border rounded-pill px-2.5" title="Ver detalles">
                                         <i class="bi bi-eye text-dark"></i>
                                     </a>

@@ -95,21 +95,86 @@ namespace RealEase.Web.Controllers
         public async Task<IActionResult> Details(long id, CancellationToken cancellationToken)
         {
             var dto = await _api.GetContractAsync(id, cancellationToken);
-            return dto == null ? NotFound() : View(ToEntity(dto));
+            if (dto is null)
+                return NotFound();
+
+            var balance = await _api.GetContractBalanceAsync(id, cancellationToken)
+                ?? ContractBalanceDto.Calculate(dto.Id, dto.TotalAmount, 0m);
+
+            var contractPayments = new List<RealEase.Application.Dtos.Payment.PaymentDto>();
+            try
+            {
+                var allPayments = await _api.GetPaymentsAsync(cancellationToken);
+                contractPayments = allPayments
+                    .Where(payment => payment.ContractId == id)
+                    .OrderByDescending(payment => payment.PaymentDate)
+                    .ToList();
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar los pagos asociados al contrato {ContractId}.", id);
+            }
+
+            return View(new ContractDetailsViewModel
+            {
+                Contract = dto,
+                Balance = balance,
+                Payments = contractPayments
+            });
+        }
+
+        [Authorize(Roles = UserRoles.Client)]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Pay(
+            long contractId,
+            decimal amount,
+            string paymentMethod,
+            CancellationToken cancellationToken)
+        {
+            if (contractId <= 0 || amount <= 0 || string.IsNullOrWhiteSpace(paymentMethod))
+            {
+                TempData["Error"] = "Indica un monto válido y selecciona un método de pago.";
+                return RedirectToAction(nameof(Details), new { id = contractId });
+            }
+
+            try
+            {
+                await _api.SubmitClientPaymentAsync(contractId, amount, paymentMethod.Trim(), cancellationToken);
+                TempData["Success"] = "Tu pago fue registrado y quedó pendiente de verificación por el agente.";
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo registrar el pago del cliente para el contrato {ContractId}.", contractId);
+                TempData["Error"] = exception.Message;
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "El registro de pago del contrato {ContractId} excedió el tiempo de espera.", contractId);
+                TempData["Error"] = "El servicio tardó demasiado. Inténtalo nuevamente.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = contractId });
         }
 
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
         [HttpGet]
-        public async Task<IActionResult> Create(CancellationToken cancellationToken)
+        public async Task<IActionResult> Create(Guid? clientId = null, long? propertyId = null, CancellationToken cancellationToken = default)
         {
-            var viewModel = new ContractCreateViewModel();
+            var viewModel = new ContractCreateViewModel
+            {
+                SelectedClientId = clientId,
+                SelectedPropertyId = propertyId
+            };
             try
             {
                 var options = await _api.GetContractFormOptionsAsync(cancellationToken);
                 viewModel = new ContractCreateViewModel
                 {
                     Clients = options.Clients,
-                    Properties = options.Properties
+                    Properties = options.Properties,
+                    SelectedClientId = clientId,
+                    SelectedPropertyId = propertyId
                 };
             }
             catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)

@@ -4,6 +4,17 @@
 @{
     ViewData["Title"] = "Editar contrato";
     var isAgent = User.IsInRole(UserRoles.Agent);
+    var normalizedStatus = ContractStatuses.Normalize(Model.Status) ?? ContractStatuses.Pending;
+    var statusOptions = new (string Value, string Label)[]
+    {
+        (ContractStatuses.Pending, "Pendiente"),
+        (ContractStatuses.Signed, "Firmado"),
+        (ContractStatuses.Active, "Activo"),
+        (ContractStatuses.Cancelled, "Cancelado")
+    };
+    var allowedStatuses = statusOptions
+        .Where(option => ContractStatuses.CanTransition(normalizedStatus, option.Value))
+        .ToList();
 }
 <section class="contracts-page">
     <nav class="contract-breadcrumb" aria-label="Ruta de navegación">
@@ -66,18 +77,15 @@
                     </div>
                     <div class="contract-field">
                         <label for="statusInput">Estado</label>
+                        <select class="form-select" id="statusInput" required>
+                            @foreach (var option in allowedStatuses)
+                            {
+                                <option value="@option.Value" selected="@(normalizedStatus == option.Value)">@option.Label</option>
+                            }
+                        </select>
                         @if (isAgent)
                         {
-                            <input class="form-control" id="statusInput" value="@Model.Status" readonly />
-                        }
-                        else
-                        {
-                            <select class="form-select" id="statusInput" required>
-                                @foreach (var status in new[] { ContractStatuses.Pending, ContractStatuses.Signed, ContractStatuses.Active, ContractStatuses.Cancelled }.Where(status => ContractStatuses.CanTransition(Model.Status, status)))
-                                {
-                                    <option value="@status" selected="@(ContractStatuses.Normalize(Model.Status) == status)">@status</option>
-                                }
-                            </select>
+                            <span class="contract-help">Para pasar a Firmado o Activo debe existir al menos un pago verificado del cliente.</span>
                         }
                     </div>
                 </div>
@@ -95,6 +103,9 @@
                 <div><dt>Fin</dt><dd>@Model.EndDate.ToString("dd/MM/yyyy")</dd></div>
             </dl>
             <div class="contract-note">La fecha de fin debe ser posterior a la de inicio.</div>
+            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-success btn-sm rounded-pill w-100 mt-3 fw-semibold">
+                <i class="bi bi-wallet2 me-1"></i> Ver saldo y pagos del contrato
+            </a>
         </aside>
     </div>
 </section>

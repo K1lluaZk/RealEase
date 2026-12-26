@@ -52,6 +52,47 @@ namespace RealEase.Web.Controllers
             }
         }
 
+        [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Verify(
+            long id,
+            string status,
+            string? returnUrl,
+            CancellationToken cancellationToken)
+        {
+            var destination = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+                ? returnUrl
+                : Url.Action(nameof(Index))!;
+
+            var normalized = PaymentStatuses.Normalize(status);
+            if (normalized is not (PaymentStatuses.Completed or PaymentStatuses.Failed))
+            {
+                TempData["Error"] = "Acción de verificación de pago no válida.";
+                return LocalRedirect(destination);
+            }
+
+            try
+            {
+                await _api.VerifyPaymentAsync(id, normalized, cancellationToken);
+                TempData["Success"] = normalized == PaymentStatuses.Completed
+                    ? "Pago confirmado correctamente. Ya puedes aprobar o activar el contrato."
+                    : "Pago marcado como rechazado.";
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo verificar el pago {PaymentId}.", id);
+                TempData["Error"] = exception.Message;
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "La verificación del pago {PaymentId} excedió el tiempo de espera.", id);
+                TempData["Error"] = "El servicio tardó demasiado. Inténtalo de nuevo.";
+            }
+
+            return LocalRedirect(destination);
+        }
+
         [Authorize(Roles = UserRoles.Admin)]
         [HttpPost]
         [ValidateAntiForgeryToken]

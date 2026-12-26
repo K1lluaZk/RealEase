@@ -170,12 +170,22 @@ namespace RealEase.WebAPI.Controllers
                 if (managedProperty?.OwnerId != agentId)
                     return Forbid();
 
-                if (!string.Equals(dto.Status, existingContract.Status, StringComparison.OrdinalIgnoreCase))
-                    return BadRequest("La aprobación del contrato requiere verificar el pago y aún no está habilitada.");
+                var currentStatus = ContractStatuses.Normalize(existingContract.Status);
+                var targetStatus = ContractStatuses.Normalize(dto.Status);
+                if (targetStatus is null)
+                    return BadRequest("Estado de contrato no válido.");
+
+                if (targetStatus != currentStatus && targetStatus is ContractStatuses.Signed or ContractStatuses.Active)
+                {
+                    var balance = await _paymentService.GetContractBalanceAsync(dto.Id);
+                    if (balance is null || balance.Paid <= 0)
+                        return BadRequest("Para aprobar o activar el contrato primero debe verificarse al menos un pago del cliente.");
+                }
 
                 dto.ClientId = existingContract.ClientId;
                 dto.PropertyId = existingContract.PropertyId;
                 dto.AgentId = agentId;
+                dto.Status = targetStatus;
             }
             else
             {

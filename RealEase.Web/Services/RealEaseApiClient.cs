@@ -46,7 +46,14 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     }
     public Task<VisitDto?> GetVisitAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<VisitDto>($"api/Visits/{id}", cancellationToken);
     public Task<ContractDto?> GetContractAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<ContractDto>($"api/Contracts/{id}", cancellationToken);
+    public Task<ContractBalanceDto?> GetContractBalanceAsync(long contractId, CancellationToken cancellationToken = default) => GetOptionalAsync<ContractBalanceDto>($"api/Contracts/{contractId}/balance", cancellationToken);
     public Task<PaymentDto?> GetPaymentAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PaymentDto>($"api/Payments/{id}", cancellationToken);
+
+    public Task<long> SubmitClientPaymentAsync(long contractId, decimal amount, string paymentMethod, CancellationToken cancellationToken = default) =>
+        PostAsync<object, long>("api/Payments/mine", new { ContractId = contractId, Amount = amount, PaymentMethod = paymentMethod }, cancellationToken);
+
+    public Task VerifyPaymentAsync(long paymentId, string status, CancellationToken cancellationToken = default) =>
+        PutAsync($"api/Payments/{paymentId}/verify", new { Status = status }, cancellationToken);
 
     public async Task<List<PropertyDto>> GetPropertiesAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<PropertyDto>>("api/Properties/manage", cancellationToken) ?? [];

@@ -22,6 +22,12 @@
         </div>
 
         <div class="d-flex gap-2">
+            @if (User.IsInRole(UserRoles.Client))
+            {
+                <a asp-controller="Client" asp-action="Dashboard" class="btn btn-outline-dark rounded-pill px-3 fw-semibold">
+                    <i class="bi bi-arrow-left me-1"></i> Mi Panel
+                </a>
+            }
             @if (User.IsInRole(UserRoles.Agent))
             {
                 <a asp-controller="Agent" asp-action="Dashboard" class="btn btn-outline-dark rounded-pill px-3 fw-semibold">
@@ -109,17 +115,41 @@
                 <tbody id="contractTableBody">
                     @foreach (var contract in Model)
                     {
-                        var isAct = string.Equals(contract.Status, "active", StringComparison.OrdinalIgnoreCase) || string.Equals(contract.Status, "signed", StringComparison.OrdinalIgnoreCase);
+                        var normStatus = ContractStatuses.Normalize(contract.Status);
+                        var isAct = normStatus is ContractStatuses.Active or ContractStatuses.Signed;
+                        var statusLabel = normStatus switch
+                        {
+                            ContractStatuses.Pending => "Pendiente",
+                            ContractStatuses.Signed => "Firmado",
+                            ContractStatuses.Active => "Activo",
+                            ContractStatuses.Cancelled => "Cancelado",
+                            _ => contract.Status
+                        };
+                        var statusBadge = normStatus switch
+                        {
+                            ContractStatuses.Active => "bg-success-subtle text-success",
+                            ContractStatuses.Signed => "bg-primary-subtle text-primary",
+                            ContractStatuses.Pending => "bg-warning-subtle text-warning-emphasis",
+                            ContractStatuses.Cancelled => "bg-secondary-subtle text-secondary",
+                            _ => "bg-light text-secondary border"
+                        };
 
-                        <tr class="contract-row" data-search="@($"{contract.Id} {contract.ClientId} {contract.AgentId} {contract.PropertyId} {contract.Status}".ToLowerInvariant())">
+                        <tr class="contract-row" data-search="@($"{contract.Id} {contract.ClientId} {contract.AgentId} {contract.PropertyId} {contract.Status} {statusLabel}".ToLowerInvariant())">
                             <td class="ps-3 fw-bold text-dark">#@contract.Id</td>
                             <td>
-                                <a asp-controller="Properties" asp-action="Details" asp-route-id="@contract.PropertyId" class="text-decoration-none text-dark fw-semibold hover-success">
-                                    <i class="bi bi-house-door text-success me-1"></i> Propiedad #@contract.PropertyId
-                                </a>
+                                @if (contract.PropertyId > 0)
+                                {
+                                    <a asp-controller="Properties" asp-action="Details" asp-route-id="@contract.PropertyId" class="text-decoration-none text-dark fw-semibold hover-success">
+                                        <i class="bi bi-house-door text-success me-1"></i> Propiedad #@contract.PropertyId
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="text-secondary small">Sin propiedad</span>
+                                }
                             </td>
                             <td class="small text-truncate" style="max-width: 160px;" title="@contract.ClientId">
-                                <i class="bi bi-person text-muted me-1"></i> @contract.ClientId
+                                <i class="bi bi-person text-muted me-1"></i> @(contract.ClientId == Guid.Empty ? "Sin cliente" : contract.ClientId.ToString())
                             </td>
                             <td class="small text-truncate" style="max-width: 160px;">
                                 @(contract.AgentId.HasValue ? $"Agente #{contract.AgentId.Value.ToString().Substring(0, 8)}..." : "—")
@@ -131,15 +161,24 @@
                                 @contract.TotalAmount.ToString("C0")
                             </td>
                             <td>
-                                <span class="badge @(isAct ? "bg-success-subtle text-success" : "bg-light text-secondary border") rounded-pill px-2.5 py-1">
-                                    @contract.Status
+                                <span class="badge @statusBadge rounded-pill px-2.5 py-1">
+                                    @statusLabel
                                 </span>
                             </td>
                             <td class="text-end pe-3">
                                 <div class="d-inline-flex gap-1.5">
-                                    <a asp-action="Details" asp-route-id="@contract.Id" class="btn btn-sm btn-light border rounded-pill px-2.5" title="Ver detalles">
-                                        <i class="bi bi-eye text-dark"></i>
-                                    </a>
+                                    @if (User.IsInRole(UserRoles.Client) && normStatus != ContractStatuses.Cancelled)
+                                    {
+                                        <a asp-action="Details" asp-route-id="@contract.Id" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold" title="Ver detalles y pagar">
+                                            <i class="bi bi-credit-card me-1"></i> Ver y pagar
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a asp-action="Details" asp-route-id="@contract.Id" class="btn btn-sm btn-light border rounded-pill px-2.5" title="Ver detalles">
+                                            <i class="bi bi-eye text-dark"></i>
+                                        </a>
+                                    }
                                     @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
                                     {
                                         <a asp-action="Edit" asp-route-id="@contract.Id" class="btn btn-sm btn-outline-success rounded-pill px-2.5" title="Editar contrato">
