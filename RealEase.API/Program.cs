@@ -7,7 +7,9 @@ using Npgsql;
 using RealEase.API.Authentication;
 using RealEase.API.Health;
 using Supabase;
+using RealEase.Application.Contracts.Persistence;
 using RealEase.Infrastructure.Core;
+using RealEase.Infrastructure.Interfaces;
 using RealEase.Infrastructure.Repositories;
 using RealEase.Application.Services;
 using RealEase.Persistence.Context;
@@ -117,15 +119,17 @@ builder.Services.AddRateLimiter(options =>
 // 4. INYECCION DE DEPENDENCIAS (SERVICES & REPOS)
 // ==========================================
 
-// Core / Patron Unit of Work
-builder.Services.AddScoped<UnitOfWork>();
+// Core / Patron Unit of Work y Caché de Autenticación
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ITokenValidationCache, TokenValidationCache>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-// Repositorios de Infraestructura
-builder.Services.AddScoped<UserRepository>();
-builder.Services.AddScoped<PropertyRepository>();
-builder.Services.AddScoped<ContractRepository>();
-builder.Services.AddScoped<PaymentRepository>();
-builder.Services.AddScoped<VisitRepository>();
+// Repositorios de Infraestructura (registrados por interfaz)
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IPropertyRepository, PropertyRepository>();
+builder.Services.AddScoped<IContractRepository, ContractRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IVisitRepository, VisitRepository>();
 
 // Servicios de Aplicacion (Logica de Negocio)
 builder.Services.AddScoped<IAuthService, AuthService>();

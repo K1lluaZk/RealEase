@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using RealEase.API.Authentication;
 using RealEase.Application.Dtos.User;
 using RealEase.Application.Services;
 using RealEase.Domain.Models;
@@ -15,10 +16,12 @@ namespace RealEase.WebAPI.Controllers
     public class UsersController : ControllerBase
     {
         private readonly UserService _userService;
+        private readonly ITokenValidationCache _tokenCache;
 
-        public UsersController(UserService userService)
+        public UsersController(UserService userService, ITokenValidationCache tokenCache)
         {
             _userService = userService;
+            _tokenCache = tokenCache;
         }
 
         [HttpGet]
@@ -63,6 +66,7 @@ namespace RealEase.WebAPI.Controllers
             var result = await _userService.UpdateUserAsync(dto);
             if (!result) return NotFound($"No se pudo actualizar. Usuario no encontrado.");
 
+            _tokenCache.InvalidateUser(dto.Id);
             return NoContent();
         }
 
@@ -72,6 +76,7 @@ namespace RealEase.WebAPI.Controllers
             var result = await _userService.DeleteUserAsync(id);
             if (!result) return NotFound($"No se pudo eliminar. Usuario no encontrado.");
 
+            _tokenCache.InvalidateUser(id);
             return NoContent();
         }
 
