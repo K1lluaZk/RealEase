@@ -26,24 +26,7 @@ namespace RealEase.Application.Services
         public async Task<List<ContractDto>> GetAllContractsAsync()
         {
             var contracts = await _contractRepository.GetAllAsync();
-
-            var contractDtos = new List<ContractDto>();
-            foreach (var contract in contracts)
-            {
-                contractDtos.Add(new ContractDto
-                {
-                    Id = contract.Id,
-                    ClientId = contract.ClientId,
-                    AgentId = contract.AgentId,
-                    PropertyId = contract.PropertyId,
-                    StartDate = contract.StartDate,
-                    EndDate = contract.EndDate,
-                    TotalAmount = contract.TotalAmount,
-                    Status = contract.Status ?? string.Empty
-                });
-            }
-
-            return contractDtos;
+            return contracts.Select(ToDto).ToList();
         }
 
         public async Task<List<ContractDto>> GetContractsForClientAsync(Guid clientId) =>
@@ -105,7 +88,7 @@ namespace RealEase.Application.Services
                     return false;
                 }
 
-                foreach (var propertyId in new[] { snapshot.PropertyId, dto.PropertyId }.Distinct().Order())
+                foreach (var propertyId in new[] { snapshot.PropertyId ?? 0, dto.PropertyId }.Where(id => id > 0).Distinct().Order())
                     await _contractRepository.LockPropertyAsync(propertyId);
 
                 var contract = await _contractRepository.GetForUpdateAsync(dto.Id);
@@ -118,8 +101,9 @@ namespace RealEase.Application.Services
                 if (contract.PropertyId != snapshot.PropertyId)
                     throw new BusinessRuleException("El contrato cambió durante la edición. Recarga la página.", true);
 
-                if (isAgent && (ContractStatuses.Normalize(contract.Status) != ContractStatuses.Pending || contract.AgentId != dto.AgentId))
-                    throw new BusinessRuleException("El agente solo puede editar contratos pendientes.", true);
+                if (isAgent && (contract.AgentId != dto.AgentId ||
+                    ContractStatuses.Normalize(contract.Status) is not (ContractStatuses.Pending or ContractStatuses.Signed)))
+                    throw new BusinessRuleException("El agente solo puede gestionar contratos pendientes o firmados.", true);
 
                 if (!ContractStatuses.CanTransition(contract.Status, dto.Status))
                     throw new BusinessRuleException("El cambio de estado del contrato no está permitido.");
@@ -205,26 +189,15 @@ namespace RealEase.Application.Services
         public async Task<List<ContractDto>> GetFilteredContractsAsync(DateTime? startdate, long? propertyid, string? status)
         {
             var contracts = await _contractRepository.GetFilteredContractsAsync(startdate, propertyid, status);
-
-            return contracts.Select(u => new ContractDto
-            {
-                Id = u.Id,
-                ClientId = u.ClientId,
-                AgentId = u.AgentId,
-                PropertyId = u.PropertyId,
-                StartDate = u.StartDate,
-                EndDate = u.EndDate,
-                TotalAmount = u.TotalAmount,
-                Status = u.Status ?? string.Empty
-            }).ToList();
+            return contracts.Select(ToDto).ToList();
         }
 
         private static ContractDto ToDto(Contract contract) => new()
         {
             Id = contract.Id,
-            ClientId = contract.ClientId,
+            ClientId = contract.ClientId ?? Guid.Empty,
             AgentId = contract.AgentId,
-            PropertyId = contract.PropertyId,
+            PropertyId = contract.PropertyId ?? 0,
             StartDate = contract.StartDate,
             EndDate = contract.EndDate,
             TotalAmount = contract.TotalAmount,

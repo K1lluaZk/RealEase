@@ -29,7 +29,7 @@ namespace RealEase.Infrastructure.Repositories
 
         public Task<List<Visit>> GetByPropertyOwnerIdAsync(Guid ownerId) =>
             (from visit in _context.Visits.AsNoTracking()
-             join property in _context.Properties.AsNoTracking() on visit.PropertyId equals property.Id
+             join property in _context.Properties.AsNoTracking() on visit.PropertyId equals (long?)property.Id
              where property.OwnerId == ownerId
              select visit).ToListAsync();
 

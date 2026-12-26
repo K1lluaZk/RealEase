@@ -7,9 +7,9 @@ namespace RealEase.Domain.Entities;
 public class Contract
 {
     public long Id { get; set; }
-    public Guid ClientId { get; set; }
+    public Guid? ClientId { get; set; }
     public Guid? AgentId { get; set; }
-    public long PropertyId { get; set; }
+    public long? PropertyId { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public decimal TotalAmount { get; set; }
