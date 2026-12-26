@@ -1,6 +1,9 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using RealEase.Application.Contracts.Persistence;
 using RealEase.Domain.Entities;
+using RealEase.Domain.Models;
 using RealEase.Infrastructure.Core;
 using RealEase.Persistence.Context;
 using System;
@@ -69,6 +72,51 @@ namespace RealEase.Infrastructure.Repositories
         public override async Task<User?> GetByIdAsync(Guid id)
         {
             return await _dbSet.FirstOrDefaultAsync(u => u.Id == id);
+        }
+
+        /// <summary>
+        /// Consulta el estado real de confirmación de correo y último acceso en auth.users (Supabase).
+        /// Devuelve null si el esquema auth.users no está disponible en el entorno actual.
+        /// </summary>
+        public async Task<Dictionary<Guid, UserAuthStatus>?> GetAuthStatusesAsync(IEnumerable<Guid> userIds)
+        {
+            var ids = userIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+            if (ids.Length == 0)
+                return new Dictionary<Guid, UserAuthStatus>();
+
+            var connection = _context.Database.GetDbConnection();
+            var openedHere = connection.State != ConnectionState.Open;
+            try
+            {
+                if (openedHere)
+                    await connection.OpenAsync();
+
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT id, (email_confirmed_at IS NOT NULL) AS email_confirmed, last_sign_in_at FROM auth.users WHERE id = ANY(@ids)";
+                var param = new NpgsqlParameter("ids", ids);
+                command.Parameters.Add(param);
+
+                var result = new Dictionary<Guid, UserAuthStatus>();
+                await using var reader = await command.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    var id = reader.GetGuid(0);
+                    var confirmed = !reader.IsDBNull(1) && reader.GetBoolean(1);
+                    DateTime? lastSignIn = reader.IsDBNull(2) ? null : reader.GetDateTime(2);
+                    result[id] = new UserAuthStatus(confirmed, lastSignIn);
+                }
+
+                return result;
+            }
+            catch (PostgresException)
+            {
+                return null;
+            }
+            finally
+            {
+                if (openedHere && connection.State == ConnectionState.Open)
+                    await connection.CloseAsync();
+            }
         }
     }
 }

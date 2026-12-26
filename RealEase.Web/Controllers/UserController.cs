@@ -32,6 +32,8 @@ namespace RealEase.Web.Controllers
             if (dto == null)
                 return NotFound();
 
+            ViewData["EmailConfirmed"] = dto.EmailConfirmed;
+            ViewData["LastSignInAt"] = dto.LastSignInAt;
             return View(ToEntity(dto));
         }
 
@@ -50,6 +52,8 @@ namespace RealEase.Web.Controllers
 
             var user = ToEntity(dto);
             user.Role = UserRoles.Normalize(user.Role) ?? user.Role;
+            ViewData["EmailConfirmed"] = dto.EmailConfirmed;
+            ViewData["LastSignInAt"] = dto.LastSignInAt;
             return View(user);
         }
 
@@ -138,6 +142,49 @@ namespace RealEase.Web.Controllers
             }
         }
 
+        [HttpPut]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ChangePasswordFromApi(
+            [FromBody] ChangePasswordWebRequest dto,
+            CancellationToken cancellationToken)
+        {
+            if (dto.UserId == Guid.Empty)
+                return BadRequest("Identificador de usuario inválido.");
+
+            if (string.IsNullOrWhiteSpace(dto.NewPassword) || dto.NewPassword.Length < 6)
+                return BadRequest("La nueva contraseña debe tener al menos 6 caracteres.");
+
+            try
+            {
+                await _api.ChangeUserPasswordAsync(dto.UserId, dto.NewPassword, cancellationToken);
+                return NoContent();
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo cambiar la contraseña del usuario {UserId} mediante la API.", dto.UserId);
+                return this.ApiError(exception);
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SendPasswordResetFromApi(Guid id, CancellationToken cancellationToken)
+        {
+            if (id == Guid.Empty)
+                return BadRequest("Identificador de usuario inválido.");
+
+            try
+            {
+                await _api.SendPasswordResetAsync(id, cancellationToken);
+                return Ok(new { message = "Se envió un correo de recuperación de contraseña al usuario." });
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo enviar el correo de recuperación para el usuario {UserId}.", id);
+                return this.ApiError(exception);
+            }
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteFromApi(Guid id, CancellationToken cancellationToken)
@@ -177,5 +224,11 @@ namespace RealEase.Web.Controllers
             IsActive = dto.IsActive,
             CreatedAt = dto.CreatedAt
         };
+    }
+
+    public sealed class ChangePasswordWebRequest
+    {
+        public Guid UserId { get; set; }
+        public string NewPassword { get; set; } = string.Empty;
     }
 }

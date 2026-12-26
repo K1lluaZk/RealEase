@@ -38,7 +38,7 @@ dotnet list RealEase.sln package --vulnerable --include-transitive
 - **No romper lo que ya funciona:** cambios mínimos y localizados; verificar modelos Razor (`@model`) y flujos de API antes de editar vistas.
 - **Capa Web vía API:** `RealEase.Web` consume `RealEase.API` exclusivamente a través de `RealEaseApiClient` (incluyendo validación de sesión con `GET /api/Auth/me`) y **nunca** referencia `RealEase.Persistence` ni `RealEaseDbContext`.
 - **Seguridad:**
-  - Nunca commitear `ConnectionStrings__DefaultConnection`, `Supabase__Url` ni `Supabase__Key` en `appsettings*.json`; usar User Secrets o variables de entorno.
+  - Nunca commitear `ConnectionStrings__DefaultConnection`, `Supabase__Url`, `Supabase__Key` ni `Supabase__ServiceRoleKey` en `appsettings*.json`; usar User Secrets o variables de entorno. (`Supabase:ServiceRoleKey` es opcional y habilita el cambio directo de contraseñas desde el panel Admin.)
   - Validar `Url.IsLocalUrl` en cualquier redirección (`returnUrl`) y usar `textContent` (no `.innerHTML`) al renderizar errores o datos dinámicos en vistas.
   - Mantener `AntiForgeryToken` en formularios POST/PUT/DELETE y rate limiting en endpoints `[AllowAnonymous]`.
 - **Tests obligatorios:** toda regla nueva o corrección lleva test en `RealEase.Tests`; correr `build` (0 errores, 0 warnings) + `dotnet format analyzers` + `dotnet test` antes de cerrar.

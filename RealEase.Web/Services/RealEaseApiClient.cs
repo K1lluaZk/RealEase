@@ -55,6 +55,12 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     public Task VerifyPaymentAsync(long paymentId, string status, CancellationToken cancellationToken = default) =>
         PutAsync($"api/Payments/{paymentId}/verify", new { Status = status }, cancellationToken);
 
+    public Task ChangeUserPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken = default) =>
+        PutAsync($"api/Users/{userId}/password", new { NewPassword = newPassword }, cancellationToken);
+
+    public Task SendPasswordResetAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        PostAsync($"api/Users/{userId}/password-reset", new { }, cancellationToken);
+
     public async Task<List<PropertyDto>> GetPropertiesAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<PropertyDto>>("api/Properties/manage", cancellationToken) ?? [];
 

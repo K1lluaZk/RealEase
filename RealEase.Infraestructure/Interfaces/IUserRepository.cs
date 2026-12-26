@@ -1,4 +1,5 @@
 using RealEase.Domain.Entities;
+using RealEase.Domain.Models;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -18,5 +19,6 @@ namespace RealEase.Application.Contracts.Persistence
         Task<bool> ExistsByUsernameAsync(string username);
         Task<List<User>> GetActiveClientsAsync();
         Task<List<User>> GetFilteredAsync(string? name, IReadOnlyCollection<string>? storageRoles, bool? isActive);
+        Task<Dictionary<Guid, UserAuthStatus>?> GetAuthStatusesAsync(IEnumerable<Guid> userIds);
     }
 }

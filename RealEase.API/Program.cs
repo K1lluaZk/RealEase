@@ -122,6 +122,7 @@ builder.Services.AddRateLimiter(options =>
 // Core / Patron Unit of Work y Caché de Autenticación
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ITokenValidationCache, TokenValidationCache>();
+builder.Services.AddScoped<ISupabaseAdminAuthService, SupabaseAdminAuthService>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Repositorios de Infraestructura (registrados por interfaz)
