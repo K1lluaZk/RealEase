@@ -17,8 +17,9 @@ public enum InquiryUpdateResult
 
 public sealed class AgentInquiryService(RealEaseDbContext dbContext)
 {
-    // Valores con los que la base guarda el rol de agente (ver UserRoles.Normalize).
+    // Valores con los que la base guarda los roles de agente y cliente (ver UserRoles.Normalize).
     private static readonly string[] AgentStorageRoles = ["host", "agent", "agente", "agente de ventas"];
+    private static readonly string[] ClientStorageRoles = ["guest", "client", "cliente"];
 
     public async Task<AgentInquiryResponseDto?> CreateAsync(
         AgentInquiryDto dto,
@@ -109,7 +110,7 @@ public sealed class AgentInquiryService(RealEaseDbContext dbContext)
         if (normalizedStatus is not null)
             query = query.Where(inquiry => inquiry.Status.ToLower() == normalizedStatus);
 
-        return await query
+        var items = await query
             .OrderByDescending(inquiry => inquiry.CreatedAt)
             .Select(inquiry => new AgentInquiryDetailsDto
             {
@@ -126,6 +127,34 @@ public sealed class AgentInquiryService(RealEaseDbContext dbContext)
                 CreatedAt = inquiry.CreatedAt
             })
             .ToListAsync(cancellationToken);
+
+        var emails = items
+            .Select(item => item.Email.Trim().ToLowerInvariant())
+            .Where(email => !string.IsNullOrWhiteSpace(email))
+            .Distinct()
+            .ToList();
+
+        if (emails.Count > 0)
+        {
+            var clientsByEmail = await dbContext.Users.AsNoTracking()
+                .Where(user => user.IsActive &&
+                    ClientStorageRoles.Contains(user.Role.ToLower()) &&
+                    emails.Contains(user.Email.ToLower()))
+                .Select(user => new { Email = user.Email.ToLower(), user.Id })
+                .ToListAsync(cancellationToken);
+
+            var lookup = clientsByEmail
+                .GroupBy(entry => entry.Email, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First().Id, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                if (lookup.TryGetValue(item.Email.Trim(), out var clientId))
+                    item.RegisteredClientId = clientId;
+            }
+        }
+
+        return items;
     }
 
     /// <summary>

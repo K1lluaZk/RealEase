@@ -33,10 +33,10 @@
                     <div class="contract-field full">
                         <label for="clientIdInput">Cliente</label>
                         <select class="form-select" id="clientIdInput" required>
-                            <option value="" selected disabled>Seleccionar cliente</option>
+                            <option value="" selected="@(!Model.SelectedClientId.HasValue)" disabled>Seleccionar cliente</option>
                             @foreach (var client in Model.Clients)
                             {
-                                <option value="@client.Id">@client.FullName · @client.Email</option>
+                                <option value="@client.Id" selected="@(Model.SelectedClientId == client.Id)">@client.FullName · @client.Email</option>
                             }
                         </select>
                         @if (Model.Clients.Count == 0)
@@ -47,10 +47,10 @@
                     <div class="contract-field full">
                         <label for="propertyIdInput">Propiedad</label>
                         <select class="form-select" id="propertyIdInput" required>
-                            <option value="" selected disabled>Seleccionar propiedad</option>
+                            <option value="" selected="@(!Model.SelectedPropertyId.HasValue)" disabled>Seleccionar propiedad</option>
                             @foreach (var property in Model.Properties)
                             {
-                                <option value="@property.Id">#@property.Id · @property.Title · @property.City</option>
+                                <option value="@property.Id" selected="@(Model.SelectedPropertyId == property.Id)">#@property.Id · @property.Title · @property.City</option>
                             }
                         </select>
                         @if (Model.Properties.Count == 0)

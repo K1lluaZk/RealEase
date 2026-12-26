@@ -78,6 +78,11 @@ namespace RealEase.Web.Controllers
                 TempData["InquiryAgentEmail"] = agent.AgentEmail;
                 TempData["InquiryAgentPhone"] = agent.AgentPhoneNumber;
                 TempData["InquirySuccess"] = "Tu solicitud quedó registrada. Puedes contactar directamente a este agente:";
+                if (User.Identity?.IsAuthenticated != true)
+                {
+                    TempData["InquiryLeadEmail"] = inquiry.Email.Trim();
+                    TempData["InquiryLeadName"] = inquiry.Name.Trim();
+                }
             }
             catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
