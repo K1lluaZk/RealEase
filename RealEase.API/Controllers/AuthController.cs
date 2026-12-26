@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using System.Diagnostics;
 using Npgsql;
@@ -84,6 +85,38 @@ public sealed class AuthController(
             expiresAt));
     }
 
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<ActionResult<CurrentUserResponse>> Me(CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+
+        RealEase.Domain.Entities.User? user;
+        try
+        {
+            user = await dbContext.Users.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.Id == userId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is NpgsqlException ||
+            exception is InvalidOperationException { InnerException: NpgsqlException or TimeoutException })
+        {
+            logger.LogWarning(exception, "No se pudo consultar el perfil de sesión actual.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var role = UserRoles.Normalize(user?.Role);
+        if (user is null || !user.IsActive || role is null)
+            return Unauthorized();
+
+        return Ok(new CurrentUserResponse(
+            user.Id,
+            user.Email,
+            $"{user.FirstName} {user.LastName}".Trim(),
+            role,
+            user.ServiceArea));
+    }
+
     private static bool TryReadTokenExpiry(string accessToken, out DateTimeOffset expiresAt)
     {
         expiresAt = default;
@@ -121,3 +154,10 @@ public sealed record LoginResponse(
     string FullName,
     string Role,
     DateTimeOffset ExpiresAt);
+
+public sealed record CurrentUserResponse(
+    Guid UserId,
+    string Email,
+    string FullName,
+    string Role,
+    string? ServiceArea);

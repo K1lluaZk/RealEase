@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using RealEase.Application.Dtos.AgentInquiry;
 using RealEase.Application.Dtos.Contract;
@@ -5,6 +6,7 @@ using RealEase.Application.Dtos.Payment;
 using RealEase.Application.Dtos.Property;
 using RealEase.Application.Dtos.User;
 using RealEase.Application.Dtos.Visit;
+using RealEase.Web.Models;
 
 namespace RealEase.Web.Services;
 
@@ -20,6 +22,28 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     public Task<PropertyDto?> GetPropertyAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PropertyDto>($"api/Properties/{id}", cancellationToken);
     public Task<PropertyDto?> GetManagedPropertyAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PropertyDto>($"api/Properties/manage/{id}", cancellationToken);
     public Task<UserDto?> GetUserAsync(Guid id, CancellationToken cancellationToken = default) => GetOptionalAsync<UserDto>($"api/Users/{id}", cancellationToken);
+
+    public async Task<CurrentUserModel?> GetCurrentUserAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.GetAsync("api/Auth/me", cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            return null;
+
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<CurrentUserModel>(cancellationToken: cancellationToken);
+    }
+
+    public async Task<CurrentUserModel?> GetCurrentUserWithTokenAsync(string accessToken, CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/Auth/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            return null;
+
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<CurrentUserModel>(cancellationToken: cancellationToken);
+    }
     public Task<VisitDto?> GetVisitAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<VisitDto>($"api/Visits/{id}", cancellationToken);
     public Task<ContractDto?> GetContractAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<ContractDto>($"api/Contracts/{id}", cancellationToken);
     public Task<PaymentDto?> GetPaymentAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PaymentDto>($"api/Payments/{id}", cancellationToken);
