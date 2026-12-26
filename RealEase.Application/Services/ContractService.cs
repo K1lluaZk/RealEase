@@ -3,10 +3,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using RealEase.Infrastructure.Core;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Domain.Entities;
-using RealEase.Infrastructure.Repositories;
+using RealEase.Infrastructure.Interfaces;
 using RealEase.Domain.Models;
 
 namespace RealEase.Application.Services
@@ -14,10 +13,10 @@ namespace RealEase.Application.Services
     public class ContractService
     {
         private readonly ILogger<ContractService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly ContractRepository _contractRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IContractRepository _contractRepository;
 
-        public ContractService(UnitOfWork unitOfWork, ContractRepository contractRepository, ILogger<ContractService> logger)
+        public ContractService(IUnitOfWork unitOfWork, IContractRepository contractRepository, ILogger<ContractService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;

@@ -4,20 +4,19 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using RealEase.Infrastructure.Core;
 using RealEase.Application.Dtos.Visit;
 using RealEase.Domain.Entities;
-using RealEase.Infrastructure.Repositories;
+using RealEase.Infrastructure.Interfaces;
 
 namespace RealEase.Application.Services
 {
     public class VisitService
     {
         private readonly ILogger<VisitService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly VisitRepository _visitRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IVisitRepository _visitRepository;
 
-        public VisitService(UnitOfWork unitOfWork, VisitRepository visitRepository, ILogger<VisitService> logger)
+        public VisitService(IUnitOfWork unitOfWork, IVisitRepository visitRepository, ILogger<VisitService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;

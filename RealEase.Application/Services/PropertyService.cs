@@ -1,18 +1,17 @@
 using Microsoft.Extensions.Logging;
 using RealEase.Application.Dtos.Property;
 using RealEase.Domain.Entities;
-using RealEase.Infrastructure.Core;
-using RealEase.Infrastructure.Repositories;
+using RealEase.Infrastructure.Interfaces;
 
 namespace RealEase.Application.Services
 {
     public class PropertyService
     {
         private readonly ILogger<PropertyService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly PropertyRepository _propertyRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IPropertyRepository _propertyRepository;
 
-        public PropertyService(UnitOfWork unitOfWork, PropertyRepository propertyRepository, ILogger<PropertyService> logger)
+        public PropertyService(IUnitOfWork unitOfWork, IPropertyRepository propertyRepository, ILogger<PropertyService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;

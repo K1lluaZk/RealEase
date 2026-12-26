@@ -4,21 +4,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using RealEase.Infrastructure.Core;         // <-- Corregido (Infraestructure con 'es')
-using RealEase.Infrastructure.Repositories;
+using RealEase.Application.Contracts.Persistence;
 using RealEase.Application.Dtos.User;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Domain.Entities;
+using RealEase.Infrastructure.Interfaces;
 
 namespace RealEase.Application.Services
 {
     public class UserService
     {
         private readonly ILogger<UserService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly UserRepository _userRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IUserRepository _userRepository;
 
-        public UserService(UnitOfWork unitOfWork, UserRepository userRepository, ILogger<UserService> logger)
+        public UserService(IUnitOfWork unitOfWork, IUserRepository userRepository, ILogger<UserService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;

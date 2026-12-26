@@ -9,6 +9,13 @@ namespace RealEase.Infrastructure.Interfaces
     public interface IContractRepository : IBaseRepository<Contract>
     {
         Task<Contract?> GetByIdAsync(long id);
+        Task<Contract?> GetSnapshotAsync(long id);
+        Task<Contract?> GetForUpdateAsync(long id);
+        Task LockPropertyAsync(long propertyId);
+        Task<bool> HasOverlapAsync(long propertyId, DateTime start, DateTime end, long? excludeId);
+        Task<bool> HasPaymentsAsync(long contractId);
+        Task<List<Contract>> GetByClientIdAsync(Guid clientId);
+        Task<List<Contract>> GetByAgentIdAsync(Guid agentId);
         Task<Contract> CreateAsync(Contract contract);
         Task<Contract> UpdateAsync(Contract contract);
         Task<bool> DeleteAsync(long id);

@@ -5,8 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using RealEase.Application.Dtos.Payment;
 using RealEase.Domain.Entities;
-using RealEase.Infrastructure.Core;
-using RealEase.Infrastructure.Repositories;
+using RealEase.Infrastructure.Interfaces;
 using RealEase.Domain.Models;
 using RealEase.Application.Dtos.Contract;
 
@@ -15,11 +14,11 @@ namespace RealEase.Application.Services
     public class PaymentService
     {
         private readonly ILogger<PaymentService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly PaymentRepository _paymentRepository;
-        private readonly ContractRepository _contractRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IPaymentRepository _paymentRepository;
+        private readonly IContractRepository _contractRepository;
 
-        public PaymentService(UnitOfWork unitOfWork, PaymentRepository paymentRepository, ContractRepository contractRepository, ILogger<PaymentService> logger)
+        public PaymentService(IUnitOfWork unitOfWork, IPaymentRepository paymentRepository, IContractRepository contractRepository, ILogger<PaymentService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;
