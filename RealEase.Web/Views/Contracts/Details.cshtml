@@ -8,6 +8,7 @@
 
     var isClient = User.IsInRole(UserRoles.Client);
     var isManager = User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent);
+    var isSale = ContractTypes.Normalize(contract.ContractType) == ContractTypes.Sale;
     var normalizedStatus = ContractStatuses.Normalize(contract.Status) ?? ContractStatuses.Pending;
     var isCancelled = normalizedStatus == ContractStatuses.Cancelled;
     var paidPercent = balance.Total > 0
@@ -68,9 +69,9 @@
 
     <div class="detail-card card border-0 mb-4">
         <div class="detail-card-header">
-            <span class="detail-icon"><i class="bi bi-file-earmark-text"></i></span>
+            <span class="detail-icon"><i class="bi @(isSale ? "bi-house-heart" : "bi-file-earmark-text")"></i></span>
             <div>
-                <span class="eyebrow">Acuerdo #@contract.Id</span>
+                <span class="eyebrow">@(isSale ? "Contrato de Compraventa" : "Contrato de Alquiler") · #@contract.Id</span>
                 <h2>@contract.TotalAmount.ToString("C0")</h2>
             </div>
             <span class="status-pill">@statusLabel</span>
@@ -105,7 +106,7 @@
                     @if (contract.PropertyId > 0)
                     {
                         <a asp-controller="Properties" asp-action="Details" asp-route-id="@contract.PropertyId" class="text-dark text-decoration-none hover-success">
-                            <i class="bi bi-house-door text-success me-1"></i>Propiedad #@contract.PropertyId
+                            <i class="bi bi-house-door text-success me-1"></i>@(string.IsNullOrWhiteSpace(contract.PropertyTitle) ? $"Propiedad #{contract.PropertyId}" : contract.PropertyTitle)
                         </a>
                     }
                     else
@@ -115,7 +116,7 @@
                 </strong>
             </div>
             <div>
-                <span>Vigencia</span>
+                <span>@(isSale ? "Acuerdo y cierre" : "Vigencia del alquiler")</span>
                 <strong>@contract.StartDate.ToString("dd/MM/yyyy") – @contract.EndDate.ToString("dd/MM/yyyy")</strong>
             </div>
         </div>

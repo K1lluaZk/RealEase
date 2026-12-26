@@ -25,33 +25,41 @@ namespace RealEase.Application.Services
 
         public async Task<List<ContractDto>> GetAllContractsAsync()
         {
-            var contracts = await _contractRepository.GetAllAsync();
-            return contracts.Select(ToDto).ToList();
+            var contracts = (await _contractRepository.GetAllAsync()).ToList();
+            return await MapWithPropertiesAsync(contracts);
         }
 
         public async Task<List<ContractDto>> GetContractsForClientAsync(Guid clientId) =>
-            (await _contractRepository.GetByClientIdAsync(clientId)).Select(ToDto).ToList();
+            await MapWithPropertiesAsync(await _contractRepository.GetByClientIdAsync(clientId));
 
         public async Task<List<ContractDto>> GetContractsForAgentAsync(Guid agentId) =>
-            (await _contractRepository.GetByAgentIdAsync(agentId)).Select(ToDto).ToList();
+            await MapWithPropertiesAsync(await _contractRepository.GetByAgentIdAsync(agentId));
 
         public async Task<ContractDto?> GetContractByIdAsync(long id)
         {
             var contract = await _contractRepository.GetSnapshotAsync(id);
             if (contract == null) return null;
 
-            return ToDto(contract);
+            return (await MapWithPropertiesAsync([contract]))[0];
         }
 
-        public async Task<long> AddContractAsync(ContractDto dto)
+        public async Task<long> AddContractAsync(ContractDto dto, string? listingType = null)
         {
             try
             {
                 await _unitOfWork.BeginTransactionAsync();
 
                 await _contractRepository.LockPropertyAsync(dto.PropertyId);
-                if (await _contractRepository.HasOverlapAsync(dto.PropertyId, NormalizeUtc(dto.StartDate), NormalizeUtc(dto.EndDate), null))
-                    throw new BusinessRuleException("La propiedad ya tiene un contrato que coincide con ese período.", true);
+                var contractType = await ResolveContractTypeAsync(dto.PropertyId, listingType, dto.ContractType);
+                if (contractType == ContractTypes.Sale)
+                {
+                    if (await _contractRepository.HasActiveContractAsync(dto.PropertyId, null))
+                        throw new BusinessRuleException("Esta propiedad en venta ya tiene un contrato de compraventa vigente.", true);
+                }
+                else if (await _contractRepository.HasOverlapAsync(dto.PropertyId, NormalizeUtc(dto.StartDate), NormalizeUtc(dto.EndDate), null))
+                {
+                    throw new BusinessRuleException("La propiedad ya tiene un contrato de alquiler que coincide con ese período.", true);
+                }
 
                 dto.Status = ContractStatuses.Pending;
 
@@ -75,7 +83,7 @@ namespace RealEase.Application.Services
             }
         }
 
-        public async Task<bool> UpdateContractAsync(ContractDto dto, bool isAgent = false)
+        public async Task<bool> UpdateContractAsync(ContractDto dto, bool isAgent = false, string? listingType = null)
         {
             try
             {
@@ -119,9 +127,19 @@ namespace RealEase.Application.Services
                      contract.TotalAmount != dto.TotalAmount) && await _contractRepository.HasPaymentsAsync(dto.Id))
                     throw new BusinessRuleException("No se pueden cambiar las condiciones de un contrato con pagos.", true);
 
-                if (ContractStatuses.Normalize(dto.Status) != ContractStatuses.Cancelled &&
-                    await _contractRepository.HasOverlapAsync(dto.PropertyId, NormalizeUtc(dto.StartDate), NormalizeUtc(dto.EndDate), dto.Id))
-                    throw new BusinessRuleException("La propiedad ya tiene un contrato que coincide con ese período.", true);
+                if (ContractStatuses.Normalize(dto.Status) != ContractStatuses.Cancelled)
+                {
+                    var contractType = await ResolveContractTypeAsync(dto.PropertyId, listingType, dto.ContractType);
+                    if (contractType == ContractTypes.Sale)
+                    {
+                        if (await _contractRepository.HasActiveContractAsync(dto.PropertyId, dto.Id))
+                            throw new BusinessRuleException("Esta propiedad en venta ya tiene un contrato de compraventa vigente.", true);
+                    }
+                    else if (await _contractRepository.HasOverlapAsync(dto.PropertyId, NormalizeUtc(dto.StartDate), NormalizeUtc(dto.EndDate), dto.Id))
+                    {
+                        throw new BusinessRuleException("La propiedad ya tiene un contrato de alquiler que coincide con ese período.", true);
+                    }
+                }
 
                 contract.ClientId = dto.ClientId;
                 contract.AgentId = dto.AgentId;
@@ -189,20 +207,64 @@ namespace RealEase.Application.Services
         public async Task<List<ContractDto>> GetFilteredContractsAsync(DateTime? startdate, long? propertyid, string? status)
         {
             var contracts = await _contractRepository.GetFilteredContractsAsync(startdate, propertyid, status);
-            return contracts.Select(ToDto).ToList();
+            return await MapWithPropertiesAsync(contracts);
         }
 
-        private static ContractDto ToDto(Contract contract) => new()
+        private async Task<string> ResolveContractTypeAsync(long propertyId, string? explicitListingType, string? dtoContractType)
         {
-            Id = contract.Id,
-            ClientId = contract.ClientId ?? Guid.Empty,
-            AgentId = contract.AgentId,
-            PropertyId = contract.PropertyId ?? 0,
-            StartDate = contract.StartDate,
-            EndDate = contract.EndDate,
-            TotalAmount = contract.TotalAmount,
-            Status = contract.Status ?? string.Empty
-        };
+            if (!string.IsNullOrWhiteSpace(explicitListingType))
+                return ContractTypes.Normalize(explicitListingType);
+
+            if (propertyId > 0)
+            {
+                var properties = await _contractRepository.GetPropertiesByIdsAsync([propertyId]);
+                if (properties.TryGetValue(propertyId, out var property) && !string.IsNullOrWhiteSpace(property.ListingType))
+                    return ContractTypes.Normalize(property.ListingType);
+            }
+
+            return ContractTypes.Normalize(dtoContractType);
+        }
+
+        private async Task<List<ContractDto>> MapWithPropertiesAsync(IReadOnlyCollection<Contract> contracts)
+        {
+            if (contracts.Count == 0)
+                return [];
+
+            var propertyIds = contracts
+                .Where(contract => contract.PropertyId.HasValue && contract.PropertyId.Value > 0)
+                .Select(contract => contract.PropertyId!.Value);
+            var properties = await _contractRepository.GetPropertiesByIdsAsync(propertyIds);
+
+            return contracts.Select(contract =>
+            {
+                Property? property = null;
+                if (contract.PropertyId.HasValue)
+                    properties.TryGetValue(contract.PropertyId.Value, out property);
+                return ToDto(contract, property);
+            }).ToList();
+        }
+
+        private static ContractDto ToDto(Contract contract, Property? property = null)
+        {
+            var contractType = ContractTypes.Normalize(property?.ListingType);
+            return new ContractDto
+            {
+                Id = contract.Id,
+                ClientId = contract.ClientId ?? Guid.Empty,
+                AgentId = contract.AgentId,
+                PropertyId = contract.PropertyId ?? 0,
+                StartDate = contract.StartDate,
+                EndDate = contract.EndDate,
+                TotalAmount = contract.TotalAmount,
+                Status = contract.Status ?? string.Empty,
+                ContractType = contractType,
+                PropertyTitle = property?.Title,
+                PropertyCity = property?.City,
+                PropertyUnitPrice = property is null
+                    ? null
+                    : contractType == ContractTypes.Sale ? property.SalePrice : property.PricePerNight
+            };
+        }
 
         internal static Contract CreateEntity(ContractDto dto, DateTime createdAtUtc) => new()
         {

@@ -130,8 +130,9 @@
                     <thead>
                         <tr>
                             <th class="ps-4">Contrato</th>
+                            <th>Tipo</th>
                             <th>Propiedad</th>
-                            <th>Vigencia</th>
+                            <th>Vigencia / Cierre</th>
                             <th>Total</th>
                             <th>Saldo Pendiente</th>
                             <th>Estado</th>
@@ -142,13 +143,19 @@
                         @foreach (var contract in Model.Contracts)
                         {
                             var balance = Model.Balances.GetValueOrDefault(contract.Id);
+                            var isSale = ContractTypes.Normalize(contract.ContractType) == ContractTypes.Sale;
                             var isCancelled = ContractStatuses.Normalize(contract.Status) == ContractStatuses.Cancelled;
                             var canPay = !isCancelled && balance is not null && balance.Outstanding > 0;
                             <tr>
                                 <td class="ps-4 fw-bold text-dark">#@contract.Id</td>
                                 <td>
+                                    <span class="badge @(isSale ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success") rounded-pill px-2.5 py-1 fw-semibold">
+                                        @(isSale ? "Compraventa" : "Alquiler")
+                                    </span>
+                                </td>
+                                <td>
                                     <a asp-controller="Properties" asp-action="Details" asp-route-id="@contract.PropertyId" class="text-decoration-none text-dark fw-semibold hover-success">
-                                        Propiedad #@contract.PropertyId
+                                        @(string.IsNullOrWhiteSpace(contract.PropertyTitle) ? $"Propiedad #{contract.PropertyId}" : contract.PropertyTitle)
                                     </a>
                                 </td>
                                 <td class="small text-secondary text-nowrap">

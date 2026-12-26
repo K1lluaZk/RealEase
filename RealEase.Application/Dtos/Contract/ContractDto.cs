@@ -20,5 +20,10 @@ namespace RealEase.Application.Dtos.Contract
 
         [StringLength(40)]
         public string Status { get; set; } = string.Empty;
+
+        public string ContractType { get; set; } = "rent";
+        public string? PropertyTitle { get; set; }
+        public string? PropertyCity { get; set; }
+        public decimal? PropertyUnitPrice { get; set; }
     }
 }

@@ -1,10 +1,16 @@
 @using RealEase.Domain.Entities
 @using RealEase.Domain.Models
+@using System.Globalization
 @model Contract
 @{
     ViewData["Title"] = "Editar contrato";
     var isAgent = User.IsInRole(UserRoles.Agent);
+    var contractType = ContractTypes.Normalize(ViewData["ContractType"]?.ToString());
+    var isSale = contractType == ContractTypes.Sale;
+    var propertyTitle = ViewData["PropertyTitle"]?.ToString();
+    var unitPrice = ViewData["PropertyUnitPrice"] as decimal?;
     var normalizedStatus = ContractStatuses.Normalize(Model.Status) ?? ContractStatuses.Pending;
+    var isPending = normalizedStatus == ContractStatuses.Pending;
     var statusOptions = new (string Value, string Label)[]
     {
         (ContractStatuses.Pending, "Pendiente"),
@@ -22,7 +28,19 @@
     </nav>
     <div class="contract-heading">
         <span class="contract-heading-icon"><i class="bi bi-pencil-square" aria-hidden="true"></i></span>
-        <div><h1>Editar contrato</h1><p>Actualiza las condiciones del acuerdo #@Model.Id.</p></div>
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge @(isSale ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success") rounded-pill px-2.5 py-1 fw-bold">
+                    <i class="bi @(isSale ? "bi-house-heart" : "bi-key") me-1"></i> @(isSale ? "Contrato de Compraventa" : "Contrato de Alquiler")
+                </span>
+                @if (!string.IsNullOrWhiteSpace(propertyTitle))
+                {
+                    <span class="small text-secondary">@propertyTitle</span>
+                }
+            </div>
+            <h1>Editar contrato #@Model.Id</h1>
+            <p>Actualiza las condiciones y estado del acuerdo.</p>
+        </div>
     </div>
     <div class="contract-layout">
         <form asp-action="Edit" id="editContractForm" class="contract-panel contract-form">
@@ -52,28 +70,34 @@
             <section class="contract-section">
                 <div class="contract-section-heading">
                     <span class="contract-step">02</span>
-                    <div><h2>Vigencia</h2><p>Revisa el periodo acordado.</p></div>
+                    <div><h2>@(isSale ? "Acuerdo y cierre" : "Vigencia del alquiler")</h2><p>@(isSale ? "Fechas de firma y cierre de la compraventa." : "Al cambiar las fechas en un contrato pendiente se recalcula el total.")</p></div>
                 </div>
                 <div class="contract-fields">
                     <div class="contract-field">
-                        <label for="startDateInput">Fecha de inicio</label>
-                        <input type="date" class="form-control" id="startDateInput" value="@Model.StartDate.ToString("yyyy-MM-dd")" required />
+                        <label for="startDateInput">@(isSale ? "Fecha de acuerdo / firma" : "Fecha de inicio")</label>
+                        <input type="date" class="form-control" id="startDateInput" value="@Model.StartDate.ToString("yyyy-MM-dd")" readonly="@(!isPending)" required />
                     </div>
                     <div class="contract-field">
-                        <label for="endDateInput">Fecha de fin</label>
-                        <input type="date" class="form-control" id="endDateInput" value="@Model.EndDate.ToString("yyyy-MM-dd")" required />
+                        <label for="endDateInput">@(isSale ? "Fecha estimada de cierre / entrega" : "Fecha de fin")</label>
+                        <input type="date" class="form-control" id="endDateInput" value="@Model.EndDate.ToString("yyyy-MM-dd")" readonly="@(!isPending)" required />
                     </div>
                 </div>
             </section>
             <section class="contract-section">
                 <div class="contract-section-heading">
                     <span class="contract-step">03</span>
-                    <div><h2>Condiciones</h2><p>Monto y estado del contrato.</p></div>
+                    <div><h2>Condiciones</h2><p>Monto calculado según la propiedad y estado del contrato.</p></div>
                 </div>
                 <div class="contract-fields">
                     <div class="contract-field">
-                        <label for="monthlyAmountInput">Monto total (RD$)</label>
-                        <input type="number" min="0.01" step="0.01" class="form-control" id="monthlyAmountInput" value="@Model.TotalAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />
+                        <label for="monthlyAmountInput">@(isSale ? "Precio de compraventa" : "Monto total de alquiler")</label>
+                        <input type="number" min="0.01" step="0.01" class="form-control bg-light fw-bold" id="monthlyAmountInput" value="@Model.TotalAmount.ToString(CultureInfo.InvariantCulture)" readonly required />
+                        @if (unitPrice.HasValue && unitPrice.Value > 0)
+                        {
+                            <span class="contract-help" id="editPricingHelp">
+                                @(isSale ? $"Precio de venta del inmueble: {unitPrice.Value:C2}" : $"Tarifa por noche: {unitPrice.Value:C2}")
+                            </span>
+                        }
                     </div>
                     <div class="contract-field">
                         <label for="statusInput">Estado</label>
@@ -113,10 +137,21 @@
     <script>
         const editForm = document.getElementById('editContractForm');
         const field = id => document.getElementById(id);
+        const isSale = @(isSale ? "true" : "false");
+        const isPending = @(isPending ? "true" : "false");
+        const unitPrice = @((unitPrice ?? 0m).ToString(CultureInfo.InvariantCulture));
         const validateDates = () => {
             const start = field('startDateInput').value;
             const end = field('endDateInput').value;
-            field('endDateInput').setCustomValidity(start && end && end <= start ? 'La fecha de fin debe ser posterior al inicio.' : '');
+            if (isSale) {
+                field('endDateInput').setCustomValidity(start && end && end < start ? 'La fecha de cierre no puede ser anterior al acuerdo.' : '');
+            } else {
+                field('endDateInput').setCustomValidity(start && end && end <= start ? 'La fecha de fin debe ser posterior al inicio.' : '');
+                if (isPending && start && end && end > start && unitPrice > 0) {
+                    const nights = Math.round((new Date(end + 'T00:00:00Z') - new Date(start + 'T00:00:00Z')) / 86400000);
+                    field('monthlyAmountInput').value = (nights * unitPrice).toFixed(2);
+                }
+            }
         };
         editForm.addEventListener('input', validateDates);
         editForm.addEventListener('submit', async event => {

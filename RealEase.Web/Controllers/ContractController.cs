@@ -197,7 +197,13 @@ namespace RealEase.Web.Controllers
         public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
         {
             var dto = await _api.GetContractAsync(id, cancellationToken);
-            return dto == null ? NotFound() : View(ToEntity(dto));
+            if (dto is null)
+                return NotFound();
+
+            ViewData["ContractType"] = ContractTypes.Normalize(dto.ContractType);
+            ViewData["PropertyTitle"] = dto.PropertyTitle;
+            ViewData["PropertyUnitPrice"] = dto.PropertyUnitPrice;
+            return View(ToEntity(dto));
         }
 
         [Authorize(Roles = UserRoles.Admin)]

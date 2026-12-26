@@ -103,10 +103,11 @@
                 <thead class="table-light">
                     <tr>
                         <th class="ps-3">ID</th>
+                        <th>Tipo</th>
                         <th>Propiedad</th>
                         <th>Cliente / Inquilino</th>
                         <th>Agente Asignado</th>
-                        <th>Vigencia</th>
+                        <th>Vigencia / Cierre</th>
                         <th>Monto Total</th>
                         <th>Estado</th>
                         <th class="text-end pe-3">Acciones</th>
@@ -116,7 +117,7 @@
                     @foreach (var contract in Model)
                     {
                         var normStatus = ContractStatuses.Normalize(contract.Status);
-                        var isAct = normStatus is ContractStatuses.Active or ContractStatuses.Signed;
+                        var isSale = ContractTypes.Normalize(contract.ContractType) == ContractTypes.Sale;
                         var statusLabel = normStatus switch
                         {
                             ContractStatuses.Pending => "Pendiente",
@@ -134,13 +135,18 @@
                             _ => "bg-light text-secondary border"
                         };
 
-                        <tr class="contract-row" data-search="@($"{contract.Id} {contract.ClientId} {contract.AgentId} {contract.PropertyId} {contract.Status} {statusLabel}".ToLowerInvariant())">
+                        <tr class="contract-row" data-search="@($"{contract.Id} {contract.ClientId} {contract.AgentId} {contract.PropertyId} {contract.PropertyTitle} {(isSale ? "venta compra" : "alquiler")} {contract.Status} {statusLabel}".ToLowerInvariant())">
                             <td class="ps-3 fw-bold text-dark">#@contract.Id</td>
+                            <td>
+                                <span class="badge @(isSale ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success") rounded-pill px-2.5 py-1 fw-semibold">
+                                    <i class="bi @(isSale ? "bi-house-heart" : "bi-key") me-1"></i>@(isSale ? "Compraventa" : "Alquiler")
+                                </span>
+                            </td>
                             <td>
                                 @if (contract.PropertyId > 0)
                                 {
                                     <a asp-controller="Properties" asp-action="Details" asp-route-id="@contract.PropertyId" class="text-decoration-none text-dark fw-semibold hover-success">
-                                        <i class="bi bi-house-door text-success me-1"></i> Propiedad #@contract.PropertyId
+                                        <i class="bi bi-house-door text-success me-1"></i> @(string.IsNullOrWhiteSpace(contract.PropertyTitle) ? $"Propiedad #{contract.PropertyId}" : contract.PropertyTitle)
                                     </a>
                                 }
                                 else
@@ -201,7 +207,7 @@
                     @if (Model.Count == 0)
                     {
                         <tr>
-                            <td colspan="8" class="text-center py-5 text-secondary">
+                            <td colspan="9" class="text-center py-5 text-secondary">
                                 <i class="bi bi-file-earmark-x display-5 text-muted d-block mb-2"></i>
                                 No hay contratos registrados actualmente.
                             </td>

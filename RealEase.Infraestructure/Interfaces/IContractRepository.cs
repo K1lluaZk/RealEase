@@ -13,7 +13,9 @@ namespace RealEase.Infrastructure.Interfaces
         Task<Contract?> GetForUpdateAsync(long id);
         Task LockPropertyAsync(long propertyId);
         Task<bool> HasOverlapAsync(long propertyId, DateTime start, DateTime end, long? excludeId);
+        Task<bool> HasActiveContractAsync(long propertyId, long? excludeId);
         Task<bool> HasPaymentsAsync(long contractId);
+        Task<Dictionary<long, Property>> GetPropertiesByIdsAsync(IEnumerable<long> propertyIds);
         Task<List<Contract>> GetByClientIdAsync(Guid clientId);
         Task<List<Contract>> GetByAgentIdAsync(Guid agentId);
         Task<Contract> CreateAsync(Contract contract);

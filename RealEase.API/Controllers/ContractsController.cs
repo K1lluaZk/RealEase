@@ -45,9 +45,10 @@ namespace RealEase.WebAPI.Controllers
 
             return Ok(new ContractFormOptionsDto(
                 await _userService.GetActiveContractClientsAsync(),
-                properties.Where(property => string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase) &&
-                    PropertyStatuses.IsPublic(property.Status))
-                    .OrderBy(property => property.Title).ToList()));
+                properties.Where(property => PropertyStatuses.IsPublic(property.Status))
+                    .OrderBy(property => property.ListingType)
+                    .ThenBy(property => property.Title)
+                    .ToList()));
         }
 
         [HttpGet]
@@ -94,12 +95,23 @@ namespace RealEase.WebAPI.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
         public async Task<ActionResult<long>> Create([FromBody] ContractDto dto)
         {
-            if (dto.EndDate <= dto.StartDate || dto.TotalAmount <= 0)
-                return BadRequest("El contrato requiere fechas válidas y un importe mayor que cero.");
-
             var property = await _propertyService.GetPublicListingByIdAsync(dto.PropertyId);
-            if (property is null || !string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase))
-                return BadRequest("El contrato debe estar asociado a una propiedad de alquiler existente.");
+            if (property is null)
+                return BadRequest("El contrato debe estar asociado a una propiedad pública disponible.");
+
+            if (!ContractPricing.TryCalculate(
+                property.ListingType,
+                property.PricePerNight,
+                property.SalePrice,
+                dto.StartDate,
+                dto.EndDate,
+                out var expectedTotal,
+                out var pricingError))
+                return BadRequest(pricingError);
+
+            // El monto acordado siempre corresponde al precio real de la propiedad (alquiler por noches o precio de compraventa).
+            dto.TotalAmount = expectedTotal;
+            dto.ContractType = ContractTypes.Normalize(property.ListingType);
 
             var client = await _userService.GetUserByIdAsync(dto.ClientId);
             if (client is null || !client.IsActive || UserRoles.Normalize(client.Role) != UserRoles.Client)
@@ -126,7 +138,7 @@ namespace RealEase.WebAPI.Controllers
             }
 
             long contractId;
-            try { contractId = await _contractService.AddContractAsync(dto); }
+            try { contractId = await _contractService.AddContractAsync(dto, property.ListingType); }
             catch (BusinessRuleException exception) { return RuleError(exception); }
             if (contractId == 0) return BadRequest("No se pudo registrar el contrato.");
 
@@ -153,21 +165,19 @@ namespace RealEase.WebAPI.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
         public async Task<IActionResult> Update([FromBody] ContractDto dto)
         {
-            if (dto.EndDate <= dto.StartDate || dto.TotalAmount <= 0)
-                return BadRequest("El contrato requiere fechas válidas y un importe mayor que cero.");
+            RealEase.Application.Dtos.Property.PropertyDto? property;
+            var existingContract = await _contractService.GetContractByIdAsync(dto.Id);
+            if (existingContract is null)
+                return NotFound("Contrato no encontrado para actualizar.");
 
             if (User.IsInRole(UserRoles.Agent))
             {
-                var existingContract = await _contractService.GetContractByIdAsync(dto.Id);
-                if (existingContract is null)
-                    return NotFound("Contrato no encontrado para actualizar.");
-
                 if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId) ||
                     existingContract.AgentId != agentId)
                     return Forbid();
 
-                var managedProperty = await _propertyService.GetPropertyByIdAsync(existingContract.PropertyId);
-                if (managedProperty?.OwnerId != agentId)
+                property = await _propertyService.GetPropertyByIdAsync(existingContract.PropertyId);
+                if (property?.OwnerId != agentId)
                     return Forbid();
 
                 var currentStatus = ContractStatuses.Normalize(existingContract.Status);
@@ -189,12 +199,11 @@ namespace RealEase.WebAPI.Controllers
             }
             else
             {
-                var property = await _propertyService.GetPropertyByIdAsync(dto.PropertyId);
-                if (property is null || !string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase))
-                    return BadRequest("El contrato debe estar asociado a una propiedad de alquiler existente.");
+                property = await _propertyService.GetPropertyByIdAsync(dto.PropertyId);
+                if (property is null)
+                    return BadRequest("El contrato debe estar asociado a una propiedad existente.");
 
-                if (!PropertyStatuses.IsPublic(property.Status) &&
-                    (await _contractService.GetContractByIdAsync(dto.Id))?.PropertyId != dto.PropertyId)
+                if (!PropertyStatuses.IsPublic(property.Status) && existingContract.PropertyId != dto.PropertyId)
                     return BadRequest("La propiedad no está disponible para un nuevo contrato.");
 
                 var client = await _userService.GetUserByIdAsync(dto.ClientId);
@@ -211,8 +220,29 @@ namespace RealEase.WebAPI.Controllers
                 }
             }
 
+            if (ContractStatuses.Normalize(existingContract.Status) == ContractStatuses.Pending)
+            {
+                if (!ContractPricing.TryCalculate(
+                    property.ListingType,
+                    property.PricePerNight,
+                    property.SalePrice,
+                    dto.StartDate,
+                    dto.EndDate,
+                    out var expectedTotal,
+                    out var pricingError))
+                    return BadRequest(pricingError);
+
+                dto.TotalAmount = expectedTotal;
+            }
+            else if (dto.TotalAmount <= 0)
+            {
+                return BadRequest("El contrato requiere un importe mayor que cero.");
+            }
+
+            dto.ContractType = ContractTypes.Normalize(property.ListingType);
+
             bool result;
-            try { result = await _contractService.UpdateContractAsync(dto, User.IsInRole(UserRoles.Agent)); }
+            try { result = await _contractService.UpdateContractAsync(dto, User.IsInRole(UserRoles.Agent), property.ListingType); }
             catch (BusinessRuleException exception) { return RuleError(exception); }
             if (!result) return NotFound("Contrato no encontrado para actualizar.");
             return NoContent();
