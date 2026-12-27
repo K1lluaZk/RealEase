@@ -3,7 +3,7 @@ using RealEase.Persistence.Context;
 
 namespace RealEase.Infrastructure.Core
 {
-    public class UnitOfWork
+    public class UnitOfWork : IDisposable
     {
         private readonly RealEaseDbContext _context;
         private IDbContextTransaction? _transaction;
@@ -48,7 +48,7 @@ namespace RealEase.Infrastructure.Core
         public void Dispose()
         {
             _transaction?.Dispose();
-            _context.Dispose();
+            _transaction = null;
         }
     }
 }

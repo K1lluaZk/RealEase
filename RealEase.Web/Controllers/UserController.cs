@@ -3,10 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using RealEase.Domain.Models;
 using RealEase.Application.Dtos.User;
-using RealEase.Persistence.Context;
 using RealEase.Web.Services;
 using System;
-using System.Linq;
 using System.Text;
 
 namespace RealEase.Web.Controllers
@@ -14,13 +12,11 @@ namespace RealEase.Web.Controllers
     [Authorize(Roles = UserRoles.Admin)]
     public class UsersController : Controller
     {
-        private readonly RealEaseDbContext _context;
         private readonly RealEaseApiClient _api;
         private readonly ILogger<UsersController> _logger;
 
-        public UsersController(RealEaseDbContext context, RealEaseApiClient api, ILogger<UsersController> logger)
+        public UsersController(RealEaseApiClient api, ILogger<UsersController> logger)
         {
-            _context = context;
             _api = api;
             _logger = logger;
         }
@@ -30,13 +26,13 @@ namespace RealEase.Web.Controllers
             return View();
         }
 
-        public IActionResult Details(Guid id)
+        public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
         {
-            var user = _context.Users.FirstOrDefault(u => u.Id == id);
-            if (user == null)
+            var dto = await _api.GetUserAsync(id, cancellationToken);
+            if (dto == null)
                 return NotFound();
 
-            return View(user);
+            return View(ToEntity(dto));
         }
 
         [HttpGet]
@@ -46,24 +42,25 @@ namespace RealEase.Web.Controllers
         }
 
         [HttpGet]
-        public IActionResult Edit(Guid id)
+        public async Task<IActionResult> Edit(Guid id, CancellationToken cancellationToken)
         {
-            var user = _context.Users.FirstOrDefault(u => u.Id == id);
-            if (user == null)
+            var dto = await _api.GetUserAsync(id, cancellationToken);
+            if (dto == null)
                 return NotFound();
 
+            var user = ToEntity(dto);
             user.Role = UserRoles.Normalize(user.Role) ?? user.Role;
             return View(user);
         }
 
         [HttpGet]
-        public IActionResult Delete(Guid id)
+        public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
         {
-            var user = _context.Users.FirstOrDefault(u => u.Id == id);
-            if (user == null)
+            var dto = await _api.GetUserAsync(id, cancellationToken);
+            if (dto == null)
                 return NotFound();
 
-            return View(user);
+            return View(ToEntity(dto));
         }
 
         [HttpGet]
@@ -167,5 +164,18 @@ namespace RealEase.Web.Controllers
 
         private bool IsAjaxRequest() =>
             string.Equals(Request.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
+        private static RealEase.Domain.Entities.User ToEntity(UserDto dto) => new()
+        {
+            Id = dto.Id,
+            FirstName = dto.FirstName,
+            LastName = dto.LastName,
+            Email = dto.Email,
+            PhoneNumber = dto.PhoneNumber,
+            ServiceArea = dto.ServiceArea,
+            Role = dto.Role,
+            IsActive = dto.IsActive,
+            CreatedAt = dto.CreatedAt
+        };
     }
 }

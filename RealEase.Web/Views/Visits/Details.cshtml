@@ -6,19 +6,55 @@
     ViewData["Title"] = "Detalles de la visita";
 }
 
-<div class="page-heading">
-    <div><span class="eyebrow">Visitas · #@Model.Id</span><h1>Detalles de la visita</h1><p>Información del recorrido y las personas relacionadas.</p></div>
-    <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver a visitas</a>
-</div>
-<div class="detail-card card border-0">
-    <div class="detail-card-header"><span class="detail-icon"><i class="bi bi-calendar2-heart"></i></span><div><span class="eyebrow">Visita #@Model.Id</span><h2>@Model.VisitDate.ToLocalTime().ToString("f")</h2></div><span class="status-pill">@(Model.Status ?? "Sin estado")</span></div>
-    <div class="detail-grid">
-        <div><span>Propiedad</span><strong>#@Model.PropertyId</strong></div>
-        <div><span>Usuario</span><strong class="text-break">@Model.UserId</strong></div>
-        <div class="detail-grid-wide"><span>Notas</span><strong>@(Model.Notes ?? "Sin notas")</strong></div>
+<section class="re-crud-section">
+    <div class="page-heading">
+        <div>
+            <span class="eyebrow">Visitas · #@Model.Id</span>
+            <h1>Detalles de la visita</h1>
+            <p>Información del recorrido agendado y notas de coordinación.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i> Volver a visitas
+        </a>
     </div>
-    @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
-    {
-        <div class="detail-actions"><a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-realease"><i class="bi bi-pencil-square"></i> Editar visita</a></div>
-    }
-</div>
+
+    <div class="detail-card card border-0">
+        <div class="detail-card-header">
+            <span class="detail-icon"><i class="bi bi-calendar2-heart"></i></span>
+            <div>
+                <span class="eyebrow">Visita #@Model.Id</span>
+                <h2>@Model.VisitDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt")</h2>
+            </div>
+            <span class="status-pill">@(Model.Status ?? "Pendiente")</span>
+        </div>
+
+        <div class="detail-grid">
+            <div>
+                <span>Propiedad</span>
+                <strong>
+                    <a asp-controller="Properties" asp-action="Details" asp-route-id="@Model.PropertyId" class="text-dark text-decoration-none hover-success">
+                        <i class="bi bi-house-door text-success me-1"></i>Propiedad #@Model.PropertyId
+                    </a>
+                </strong>
+            </div>
+            <div>
+                <span>Usuario Solicitante</span>
+                <strong class="text-break font-monospace small">@Model.UserId</strong>
+            </div>
+            <div class="detail-grid-wide">
+                <span>Notas o Indicaciones</span>
+                <strong>@(string.IsNullOrWhiteSpace(Model.Notes) ? "Sin notas adicionales" : Model.Notes)</strong>
+            </div>
+        </div>
+
+        @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+        {
+            <div class="detail-actions">
+                <a asp-action="Index" class="btn btn-light border rounded-pill px-4 fw-semibold">Cerrar</a>
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-realease">
+                    <i class="bi bi-pencil-square"></i> Editar visita
+                </a>
+            </div>
+        }
+    </div>
+</section>

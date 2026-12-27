@@ -2,8 +2,8 @@
 
 @{
     ViewData["Title"] = "Encuentra tu próximo hogar";
-    var homesForRent = Model.Where(property => string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
-    var homesForSale = Model.Where(property => string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
+    var homesForRent = Model.Where(property => string.Equals(property.ListingType, "rent", StringComparison.OrdinalIgnoreCase)).Take(4).ToList();
+    var homesForSale = Model.Where(property => string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase)).Take(4).ToList();
 }
 
 <!-- Hero Section inspired by Redfin in Emerald Green -->
@@ -169,16 +169,16 @@
     </section>
 
     <!-- RENTALS SECTION (Primary focus requested by user) -->
-    <section class="section-rentals mb-5 py-3">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <section class="re-section-block mb-5">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4 pb-3 border-bottom">
             <div>
                 <span class="badge bg-success-subtle text-success px-3 py-1.5 rounded-pill fw-bold text-uppercase mb-2">
                     <i class="bi bi-key-fill me-1"></i> Favoritos de Alquiler
                 </span>
-                <h2 class="display-6 fw-extrabold text-dark mb-1">Hogares en alquiler disponibles</h2>
+                <h2 class="h1 fw-extrabold text-dark mb-1">Hogares en alquiler disponibles</h2>
                 <p class="text-secondary mb-0">Espacios listos para habitar, completamente equipados y respaldados por nuestro equipo.</p>
             </div>
-            <a asp-controller="Home" asp-action="Rent" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm d-inline-flex align-items-center gap-2">
+            <a asp-controller="Home" asp-action="Rent" class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm d-inline-flex align-items-center gap-2 flex-shrink-0">
                 Ver todos los alquileres <i class="bi bi-arrow-right"></i>
             </a>
         </div>
@@ -189,26 +189,34 @@
         }
         else
         {
-            <div class="text-center py-5 bg-white rounded-4 border shadow-sm p-4">
-                <i class="bi bi-key text-success display-4 mb-3 d-block"></i>
-                <h4 class="fw-bold text-dark">No hay alquileres en este momento</h4>
-                <p class="text-secondary max-w-md mx-auto">Estamos actualizando nuestro catálogo con nuevas propiedades. Explora nuestras casas en venta o contáctanos.</p>
-                <a asp-controller="Home" asp-action="Rent" class="btn btn-outline-success rounded-pill px-4 mt-2">Explorar catálogo</a>
+            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 p-4 rounded-4 bg-light border">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-4 bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 54px; height: 54px; font-size: 1.5rem;">
+                        <i class="bi bi-key-fill"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold text-dark mb-1">Estamos incorporando nuevos alquileres</h5>
+                        <p class="text-secondary small mb-0">Nuestro equipo verifica nuevas opciones a diario. También puedes consultar con un asesor de zona.</p>
+                    </div>
+                </div>
+                <a asp-controller="Home" asp-action="Sell" class="btn btn-outline-success rounded-pill px-4 fw-semibold flex-shrink-0">
+                    Hablar con asesor
+                </a>
             </div>
         }
     </section>
 
     <!-- SALES SECTION -->
-    <section class="section-sales mb-5 py-3">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <section class="re-section-block mb-5">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4 pb-3 border-bottom">
             <div>
                 <span class="badge bg-primary-subtle text-primary px-3 py-1.5 rounded-pill fw-bold text-uppercase mb-2">
                     <i class="bi bi-house-door-fill me-1"></i> Para Comprar
                 </span>
-                <h2 class="display-6 fw-extrabold text-dark mb-1">Propiedades exclusivas en venta</h2>
+                <h2 class="h1 fw-extrabold text-dark mb-1">Propiedades exclusivas en venta</h2>
                 <p class="text-secondary mb-0">Encuentra una inversión sólida o el hogar definitivo para tu familia.</p>
             </div>
-            <a asp-controller="Home" asp-action="Buy" class="btn btn-outline-primary rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-2">
+            <a asp-controller="Home" asp-action="Buy" class="btn btn-outline-primary rounded-pill px-4 py-2 fw-bold d-inline-flex align-items-center gap-2 flex-shrink-0">
                 Ver todas en venta <i class="bi bi-arrow-right"></i>
             </a>
         </div>
@@ -219,11 +227,24 @@
         }
         else
         {
-            <div class="text-center py-5 bg-white rounded-4 border shadow-sm p-4">
-                <i class="bi bi-house text-primary display-4 mb-3 d-block"></i>
-                <h4 class="fw-bold text-dark">No hay propiedades en venta disponibles</h4>
-                <p class="text-secondary max-w-md mx-auto">Vuelve pronto para revisar los nuevos ingresos inmobiliarios en tu zona.</p>
-                <a asp-controller="Home" asp-action="Buy" class="btn btn-outline-primary rounded-pill px-4 mt-2">Ver catálogo</a>
+            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 p-4 rounded-4 bg-light border">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-4 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 54px; height: 54px; font-size: 1.5rem;">
+                        <i class="bi bi-house-heart-fill"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold text-dark mb-1">Nuevas propiedades en venta próximamente</h5>
+                        <p class="text-secondary small mb-0">¿Buscas comprar en una zona específica o publicar tu inmueble en venta? Nuestro equipo te asesora sin costo.</p>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                    <a asp-controller="Home" asp-action="Sell" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                        <i class="bi bi-tag me-1"></i> Publicar en venta
+                    </a>
+                    <a asp-controller="Home" asp-action="Rent" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+                        Ver alquileres
+                    </a>
+                </div>
             </div>
         }
     </section>

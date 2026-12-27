@@ -7,26 +7,40 @@
 <section class="account-page">
     <div class="account-card card border-0">
         <div class="account-heading">
-            <span class="edit-page-icon"><i class="bi bi-house-heart"></i></span>
+            <span class="edit-page-icon"><i class="bi bi-house-check-fill"></i></span>
             <span class="eyebrow">Bienvenido a RealEase</span>
             <h1>Inicia sesión</h1>
-            <p>Accede a tu espacio para continuar.</p>
+            <p>Accede a tu espacio para gestionar propiedades, visitas y contratos.</p>
         </div>
 
         <form asp-action="Login" method="post" class="d-grid gap-3">
-            <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 py-2 small mb-0" role="alert"></div>
             <input asp-for="ReturnUrl" type="hidden" />
+
             <div>
-                <label asp-for="Email" class="form-label">Correo electrónico</label>
-                <input asp-for="Email" class="form-control" autocomplete="username" autofocus />
+                <label asp-for="Email" class="form-label fw-semibold small text-dark">Correo electrónico</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-envelope text-success"></i></span>
+                    <input asp-for="Email" class="form-control border-start-0 ps-1" placeholder="tucorreo@ejemplo.com" autocomplete="username" autofocus />
+                </div>
                 <span asp-validation-for="Email" class="text-danger small"></span>
             </div>
+
             <div>
-                <label asp-for="Password" class="form-label">Contraseña</label>
-                <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                <label asp-for="Password" class="form-label fw-semibold small text-dark">Contraseña</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-lock text-success"></i></span>
+                    <input asp-for="Password" class="form-control border-start-0 border-end-0 ps-1" id="loginPasswordInput" placeholder="••••••••" autocomplete="current-password" />
+                    <button type="button" class="btn btn-light border border-start-0 text-secondary" onclick="const p=document.getElementById('loginPasswordInput'); const i=this.querySelector('i'); p.type=p.type==='password'?'text':'password'; i.className=p.type==='password'?'bi bi-eye':'bi bi-eye-slash';" title="Mostrar u ocultar contraseña">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
                 <span asp-validation-for="Password" class="text-danger small"></span>
             </div>
-            <button type="submit" class="btn btn-realease"><i class="bi bi-box-arrow-in-right"></i> Entrar</button>
+
+            <button type="submit" class="btn btn-realease py-2.5 mt-2 w-100">
+                <i class="bi bi-box-arrow-in-right"></i> Entrar a mi cuenta
+            </button>
         </form>
     </div>
 </section>

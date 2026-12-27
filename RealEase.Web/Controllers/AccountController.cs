@@ -74,6 +74,12 @@ public sealed class AccountController(
                 return View(model);
             }
 
+            if (exception.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                ModelState.AddModelError(string.Empty, "Demasiados intentos de inicio de sesión. Espera un minuto e inténtalo de nuevo.");
+                return View(model);
+            }
+
             logger.LogWarning(exception, "No se pudo completar el inicio de sesión.");
             ModelState.AddModelError(string.Empty, "No fue posible conectar con el servicio de acceso. Inténtalo más tarde.");
             return View(model);

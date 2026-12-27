@@ -3,6 +3,7 @@ using RealEase.Application.Dtos.AgentInquiry;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Application.Dtos.Payment;
 using RealEase.Application.Dtos.Property;
+using RealEase.Application.Dtos.User;
 using RealEase.Application.Dtos.Visit;
 
 namespace RealEase.Web.Services;
@@ -18,6 +19,7 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     }
     public Task<PropertyDto?> GetPropertyAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PropertyDto>($"api/Properties/{id}", cancellationToken);
     public Task<PropertyDto?> GetManagedPropertyAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PropertyDto>($"api/Properties/manage/{id}", cancellationToken);
+    public Task<UserDto?> GetUserAsync(Guid id, CancellationToken cancellationToken = default) => GetOptionalAsync<UserDto>($"api/Users/{id}", cancellationToken);
     public Task<VisitDto?> GetVisitAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<VisitDto>($"api/Visits/{id}", cancellationToken);
     public Task<ContractDto?> GetContractAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<ContractDto>($"api/Contracts/{id}", cancellationToken);
     public Task<PaymentDto?> GetPaymentAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PaymentDto>($"api/Payments/{id}", cancellationToken);

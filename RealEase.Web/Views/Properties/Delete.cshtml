@@ -4,51 +4,51 @@
 @{
     ViewData["Title"] = "Eliminar Propiedad";
     var isSale = string.Equals(Model.ListingType, "sale", StringComparison.OrdinalIgnoreCase);
+    var price = isSale ? Model.SalePrice : Model.PricePerNight;
 }
 
-<section class="edit-page edit-page--property">
-    <div class="alert alert-danger rounded-4 d-flex gap-3 align-items-start">
-        <i class="bi bi-exclamation-triangle-fill fs-4"></i>
-        <div>
-            <h1 class="h5 fw-bold mb-1">¿Confirmas que deseas eliminar esta propiedad?</h1>
-            <p class="mb-0 small">Esta acción es permanente y no se podrá recuperar la información del inmueble.</p>
-        </div>
-    </div>
-
-    <div class="form-surface card border-0">
-        <div class="form-surface-heading">
-            @if (!string.IsNullOrEmpty(Model.ImageUrl))
-            {
-                <img src="@Model.ImageUrl" alt="Foto de la propiedad" class="rounded-3 border object-fit-cover" style="width:64px;height:64px;" />
-            }
-            else
-            {
-                <span class="detail-icon"><i class="bi bi-house"></i></span>
-            }
-            <div><h2>@Model.Title</h2><p>@Model.Address@(string.IsNullOrWhiteSpace(Model.City) ? "" : $" · {Model.City}")</p></div>
+<section class="re-crud-section">
+    <div class="detail-card card border-0" style="max-width: 720px;">
+        <div class="text-center pb-4 mb-4 border-bottom">
+            <div class="mx-auto mb-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 64px; height: 64px; background: #fef2f2; color: #dc2626; font-size: 1.75rem;">
+                <i class="bi bi-building-x"></i>
+            </div>
+            <span class="badge bg-danger-subtle text-danger rounded-pill px-3 py-1 fw-bold text-uppercase mb-2">Confirmación Requerida</span>
+            <h1 class="h3 fw-extrabold text-dark mb-1">¿Eliminar esta propiedad?</h1>
+            <p class="text-secondary small mb-0">Esta acción es permanente y retirará el anuncio del catálogo público.</p>
         </div>
 
-        <dl class="row mb-0">
-            <dt class="col-sm-4 text-secondary fw-semibold">Operación</dt>
-            <dd class="col-sm-8">@(isSale ? "Venta" : "Alquiler")</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Precio</dt>
-            <dd class="col-sm-8 fw-semibold text-success">
-                @(isSale ? $"{(Model.SalePrice ?? 0):N2} USD" : $"{Model.PricePerNight:N2} USD por noche")
-            </dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Tipo</dt>
-            <dd class="col-sm-8">@Model.PropertyType</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Distribución</dt>
-            <dd class="col-sm-8">Capacidad: @Model.Capacity · Habitaciones: @Model.Bedrooms · Baños: @Model.Bathrooms</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Estado</dt>
-            <dd class="col-sm-8">@(Model.Status ?? "Sin estado")</dd>
-            <dt class="col-sm-4 text-secondary fw-semibold">Descripción</dt>
-            <dd class="col-sm-8">@(Model.Description ?? "Sin descripción")</dd>
-        </dl>
+        <div class="detail-grid">
+            <div class="detail-grid-wide">
+                <span>Título del Anuncio</span>
+                <strong>@Model.Title</strong>
+            </div>
+            <div>
+                <span>Ubicación</span>
+                <strong>@(string.IsNullOrWhiteSpace(Model.City) ? "" : $"{Model.City} · ")@Model.Address</strong>
+            </div>
+            <div>
+                <span>Precio / Tarifa</span>
+                <strong>@(price?.ToString("C0") ?? "Consultar") @(!isSale && price.HasValue ? "/ noche" : "")</strong>
+            </div>
+            <div>
+                <span>Distribución</span>
+                <strong>@(Model.Bedrooms ?? 1) hab · @(Model.Bathrooms ?? 1) baños · @(Model.MaxGuests ?? Model.Capacity) pers.</strong>
+            </div>
+            <div>
+                <span>Estado</span>
+                <strong>@(Model.Status ?? "Disponible")</strong>
+            </div>
+        </div>
 
-        <form asp-action="DeleteFromApi" asp-route-id="@Model.Id" method="post" class="form-surface-actions">
+        <form asp-action="DeleteFromApi" asp-route-id="@Model.Id" method="post" class="detail-actions">
             @Html.AntiForgeryToken()
-            <a asp-action="Index" class="btn btn-light">Cancelar</a>
-            <button type="submit" class="btn btn-danger"><i class="bi bi-trash3"></i> Eliminar propiedad</button>
+            <a asp-action="Index" class="btn btn-light border rounded-pill px-4 fw-semibold">
+                Cancelar, volver atrás
+            </a>
+            <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">
+                <i class="bi bi-trash3 me-1"></i> Eliminar permanentemente
+            </button>
         </form>
     </div>
 </section>
