@@ -68,9 +68,35 @@
                         @if (isClient)
                         {
                             <li class="nav-item">
-                                <a class="nav-link @(currentController == "Visits" ? "active" : "")" asp-controller="Visits" asp-action="Index">
-                                    <i class="bi bi-calendar-event me-1"></i> Mis Visitas
+                                <a class="nav-link @(currentController == "Client" ? "active" : "")" asp-controller="Client" asp-action="Dashboard">
+                                    <i class="bi bi-grid-1x2-fill me-1"></i> Mi Panel
                                 </a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle @(currentController == "Contracts" || currentController == "Payments" || currentController == "Visits" ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="bi bi-folder2-open me-1"></i> Mis Gestiones
+                                </a>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 p-2 mt-2 re-dropdown-menu">
+                                    <li><span class="dropdown-header small text-uppercase fw-bold text-muted">Mi Actividad</span></li>
+                                    <li>
+                                        <a class="dropdown-item rounded-3 py-2 d-flex align-items-center gap-2" asp-controller="Contracts" asp-action="Index">
+                                            <span class="dropdown-icon bg-primary-subtle text-primary"><i class="bi bi-file-earmark-text-fill"></i></span>
+                                            <span>Mis Contratos</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item rounded-3 py-2 d-flex align-items-center gap-2" asp-controller="Payments" asp-action="Index">
+                                            <span class="dropdown-icon bg-info-subtle text-info-emphasis"><i class="bi bi-credit-card-fill"></i></span>
+                                            <span>Mis Pagos</span>
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item rounded-3 py-2 d-flex align-items-center gap-2" asp-controller="Visits" asp-action="Index">
+                                            <span class="dropdown-icon bg-success-subtle text-success"><i class="bi bi-calendar-event-fill"></i></span>
+                                            <span>Mis Visitas</span>
+                                        </a>
+                                    </li>
+                                </ul>
                             </li>
                         }
 
@@ -84,16 +110,16 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link @(currentController == "Agent" && currentAction == "Dashboard" ? "active" : "")" asp-controller="Agent" asp-action="Dashboard">
-                                    <i class="bi bi-briefcase-fill me-1"></i> Panel de Agente
+                                    <i class="bi @(isAdmin ? "bi-speedometer2" : "bi-briefcase-fill") me-1"></i> @(isAdmin ? "Panel General" : "Panel de Agente")
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link @(currentController == "Properties" ? "active" : "")" asp-controller="Properties" asp-action="Index">
+                                    <i class="bi bi-buildings me-1"></i> @(isAdmin ? "Propiedades" : "Mis Propiedades")
                                 </a>
                             </li>
                             @if (isAdmin)
                             {
-                                <li class="nav-item">
-                                    <a class="nav-link @(currentController == "Properties" ? "active" : "")" asp-controller="Properties" asp-action="Index">
-                                        <i class="bi bi-buildings me-1"></i> Propiedades
-                                    </a>
-                                </li>
                                 <li class="nav-item">
                                     <a class="nav-link @(currentController == "Users" ? "active" : "")" asp-controller="Users" asp-action="Index">
                                         <i class="bi bi-people-fill me-1"></i> Usuarios
@@ -130,31 +156,6 @@
                                             <span>Historial de Pagos</span>
                                         </a>
                                     </li>
-                                    @if (isAgent && !isAdmin)
-                                    {
-                                        <li>
-                                            <a class="dropdown-item rounded-3 py-2" asp-controller="Properties" asp-action="Index">
-                                                <i class="bi bi-building me-2 text-dark"></i> Mis propiedades
-                                            </a>
-                                        </li>
-                                    }
-                                    @if (isAdmin)
-                                    {
-                                        <li><hr class="dropdown-divider my-2"></li>
-                                        <li><span class="dropdown-header small text-uppercase fw-bold text-muted">Administración</span></li>
-                                        <li>
-                                            <a class="dropdown-item rounded-3 py-2 d-flex align-items-center gap-2" asp-controller="Properties" asp-action="Index">
-                                                <span class="dropdown-icon bg-dark-subtle text-dark"><i class="bi bi-building"></i></span>
-                                                <span>Gestión de Propiedades</span>
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item rounded-3 py-2 d-flex align-items-center gap-2" asp-controller="Users" asp-action="Index">
-                                                <span class="dropdown-icon bg-dark-subtle text-dark"><i class="bi bi-people-fill"></i></span>
-                                                <span>Usuarios y Roles</span>
-                                            </a>
-                                        </li>
-                                    }
                                 </ul>
                             </li>
                         }
@@ -198,6 +199,9 @@
                                         <li class="px-3 py-1.5 mb-1">
                                             <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold">Cliente</span>
                                         </li>
+                                        <li><a class="dropdown-item rounded-3 py-2" asp-controller="Client" asp-action="Dashboard"><i class="bi bi-grid-1x2 me-2 text-success"></i> Mi Panel</a></li>
+                                        <li><a class="dropdown-item rounded-3 py-2" asp-controller="Contracts" asp-action="Index"><i class="bi bi-file-earmark-text me-2 text-success"></i> Mis Contratos</a></li>
+                                        <li><a class="dropdown-item rounded-3 py-2" asp-controller="Payments" asp-action="Index"><i class="bi bi-credit-card me-2 text-success"></i> Mis Pagos</a></li>
                                         <li><a class="dropdown-item rounded-3 py-2" asp-controller="Visits" asp-action="Index"><i class="bi bi-calendar-event me-2 text-success"></i> Mis Visitas</a></li>
                                     }
                                     <li><hr class="dropdown-divider my-2"></li>
@@ -214,6 +218,9 @@
                         }
                         else
                         {
+                            <a asp-controller="Account" asp-action="Register" class="btn btn-light border btn-sm rounded-pill px-3 py-2 fw-semibold">
+                                <i class="bi bi-person-plus me-1"></i> Crear cuenta
+                            </a>
                             <a asp-controller="Account" asp-action="Login" class="btn btn-realease-nav btn-sm rounded-pill px-3.5 py-2 fw-semibold">
                                 <i class="bi bi-person me-1"></i> Iniciar sesión
                             </a>

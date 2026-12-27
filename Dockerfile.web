@@ -1,6 +1,6 @@
 # Imagen de RealEase.Web
 # Construir: docker build -f Dockerfile.web -t realease-web .
-# Ejecutar:  docker run -p 8081:8080 -e ConnectionStrings__DefaultConnection="..." -e Api__BaseUrl="https://<api>" realease-web
+# Ejecutar:  docker run -p 8081:8080 -e Api__BaseUrl="https://<api>" realease-web
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 

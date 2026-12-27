@@ -1,5 +1,7 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using RealEase.API.Authentication;
 using RealEase.Application.Dtos.User;
 using RealEase.Application.Services;
 using RealEase.Domain.Models;
@@ -15,10 +17,17 @@ namespace RealEase.WebAPI.Controllers
     public class UsersController : ControllerBase
     {
         private readonly UserService _userService;
+        private readonly ITokenValidationCache _tokenCache;
+        private readonly ISupabaseAdminAuthService _adminAuth;
 
-        public UsersController(UserService userService)
+        public UsersController(
+            UserService userService,
+            ITokenValidationCache tokenCache,
+            ISupabaseAdminAuthService adminAuth)
         {
             _userService = userService;
+            _tokenCache = tokenCache;
+            _adminAuth = adminAuth;
         }
 
         [HttpGet]
@@ -63,6 +72,7 @@ namespace RealEase.WebAPI.Controllers
             var result = await _userService.UpdateUserAsync(dto);
             if (!result) return NotFound($"No se pudo actualizar. Usuario no encontrado.");
 
+            _tokenCache.InvalidateUser(dto.Id);
             return NoContent();
         }
 
@@ -72,7 +82,50 @@ namespace RealEase.WebAPI.Controllers
             var result = await _userService.DeleteUserAsync(id);
             if (!result) return NotFound($"No se pudo eliminar. Usuario no encontrado.");
 
+            _tokenCache.InvalidateUser(id);
             return NoContent();
+        }
+
+        [HttpPut("{id:guid}/password")]
+        public async Task<IActionResult> ChangePassword(
+            Guid id,
+            [FromBody] ChangeUserPasswordRequest request,
+            CancellationToken cancellationToken)
+        {
+            var user = await _userService.GetUserByIdAsync(id);
+            if (user is null)
+                return NotFound("Usuario no encontrado.");
+
+            var result = await _adminAuth.UpdateUserPasswordAsync(id, request.NewPassword, cancellationToken);
+            if (result.Outcome == AdminAuthOutcome.Success)
+            {
+                _tokenCache.InvalidateUser(id);
+                return NoContent();
+            }
+
+            return result.Outcome switch
+            {
+                AdminAuthOutcome.NotConfigured => StatusCode(StatusCodes.Status503ServiceUnavailable, result.Message),
+                AdminAuthOutcome.NotFound => NotFound(result.Message),
+                AdminAuthOutcome.BadRequest => BadRequest(result.Message),
+                _ => StatusCode(StatusCodes.Status502BadGateway, result.Message)
+            };
+        }
+
+        [HttpPost("{id:guid}/password-reset")]
+        public async Task<IActionResult> SendPasswordReset(Guid id, CancellationToken cancellationToken)
+        {
+            var user = await _userService.GetUserByIdAsync(id);
+            if (user is null)
+                return NotFound("Usuario no encontrado.");
+
+            var result = await _adminAuth.SendPasswordResetEmailAsync(user.Email, cancellationToken);
+            return result.Outcome switch
+            {
+                AdminAuthOutcome.Success => Ok(new { message = result.Message }),
+                AdminAuthOutcome.BadRequest => BadRequest(result.Message),
+                _ => StatusCode(StatusCodes.Status502BadGateway, result.Message)
+            };
         }
 
         [HttpGet("filter")]
@@ -84,5 +137,12 @@ namespace RealEase.WebAPI.Controllers
             var users = await _userService.GetFilteredUsersAsync(name, role, isActive);
             return Ok(users);
         }
+    }
+
+    public sealed class ChangeUserPasswordRequest
+    {
+        [Required(ErrorMessage = "Ingresa la nueva contraseña.")]
+        [StringLength(100, MinimumLength = 6, ErrorMessage = "La contraseña debe tener al menos 6 caracteres.")]
+        public string NewPassword { get; set; } = string.Empty;
     }
 }

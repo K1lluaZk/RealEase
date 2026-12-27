@@ -150,8 +150,9 @@
             <div class="col-7 col-md-4 col-xl-2">
                 <select id="filterIsActive" class="form-select rounded-pill bg-light border filter-select">
                     <option value="">Todos los estados</option>
-                    <option value="true">Solo activos</option>
-                    <option value="false">Solo inactivos</option>
+                    <option value="active">Activos y verificados</option>
+                    <option value="pending">Pendientes de verificar</option>
+                    <option value="inactive">Inactivos / suspendidos</option>
                 </select>
             </div>
 
@@ -204,6 +205,61 @@
     </div>
 </div>
 
+<!-- Change Password Modal -->
+<div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 pb-0 px-4 pt-4">
+                <div class="d-flex align-items-center gap-2.5">
+                    <span class="rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 42px; height: 42px; background: #ecfdf5; color: #047857; font-size: 1.15rem;">
+                        <i class="bi bi-key-fill"></i>
+                    </span>
+                    <div>
+                        <h5 class="fw-extrabold text-dark mb-0" id="changePasswordModalLabel">Gestionar contraseña</h5>
+                        <small class="text-secondary" id="passwordModalUserSubtitle"></small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="passwordModalFeedback" class="alert rounded-3 small d-none mb-3" role="alert"></div>
+
+                <form id="changePasswordForm" novalidate>
+                    <div class="mb-3">
+                        <label for="newPasswordInput" class="form-label small fw-semibold text-dark">Nueva contraseña</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="newPasswordInput" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="Mínimo 6 caracteres" />
+                            <button type="button" class="btn btn-outline-secondary" id="toggleNewPasswordBtn" title="Mostrar u ocultar contraseña">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="confirmPasswordInput" class="form-label small fw-semibold text-dark">Confirmar contraseña</label>
+                        <input type="password" class="form-control" id="confirmPasswordInput" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="Repite la nueva contraseña" />
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" id="submitChangePasswordBtn" class="btn btn-realease">
+                            <i class="bi bi-shield-check me-1"></i> Actualizar contraseña
+                        </button>
+                    </div>
+                </form>
+
+                <hr class="my-3 text-muted" />
+
+                <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+                    <small class="text-secondary">
+                        ¿Prefieres que el usuario elija su clave? Envía un enlace seguro a su correo.
+                    </small>
+                    <button type="button" id="sendPasswordResetBtn" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold flex-shrink-0">
+                        <i class="bi bi-envelope-arrow-up me-1"></i> Enviar correo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Delete Confirmation Modal -->
 <div class="modal fade" id="deleteUserModal" tabindex="-1" aria-labelledby="deleteUserModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -235,8 +291,11 @@
             let allUsers = [];
             let selectedRole = '';
             let pendingDeleteId = null;
+            let passwordTargetUser = null;
             const deleteModalEl = document.getElementById('deleteUserModal');
             const deleteModal = deleteModalEl ? new bootstrap.Modal(deleteModalEl) : null;
+            const passwordModalEl = document.getElementById('changePasswordModal');
+            const passwordModal = passwordModalEl ? new bootstrap.Modal(passwordModalEl) : null;
 
             const avatarPalettes = [
                 { bg: '#ecfdf5', fg: '#047857', border: '#a7f3d0' },
@@ -286,17 +345,29 @@
                 return ((email || 'U').trim().charAt(0)).toUpperCase();
             }
 
+            function getUserAccountState(user) {
+                if (!user.isActive) return 'inactive';
+                if (user.emailConfirmed === false) return 'pending';
+                return 'active';
+            }
+
             function updateKpis(users) {
                 const total = users.length;
-                const active = users.filter(u => u.isActive).length;
-                const inactive = total - active;
+                const active = users.filter(u => getUserAccountState(u) === 'active').length;
+                const pending = users.filter(u => getUserAccountState(u) === 'pending').length;
+                const inactive = users.filter(u => getUserAccountState(u) === 'inactive').length;
                 const agents = users.filter(u => normalizeRole(u.role) === 'agent').length;
                 const admins = users.filter(u => normalizeRole(u.role) === 'admin').length;
                 const clients = total - agents - admins;
 
                 document.getElementById('kpiTotalUsers').textContent = total;
                 document.getElementById('kpiActiveUsers').textContent = active;
-                document.getElementById('kpiInactiveNote').textContent = inactive > 0 ? `${inactive} inactivo(s)` : '100% habilitados';
+                const notes = [];
+                if (pending > 0) notes.push(`${pending} sin verificar`);
+                if (inactive > 0) notes.push(`${inactive} inactivo(s)`);
+                document.getElementById('kpiInactiveNote').textContent = notes.length > 0
+                    ? notes.join(' · ')
+                    : '100% verificados y activos';
                 document.getElementById('kpiAgentUsers').textContent = agents;
                 document.getElementById('kpiAdminUsers').textContent = admins;
                 document.getElementById('kpiClientNote').textContent = `${clients} cliente(s) registrados`;
@@ -304,13 +375,14 @@
 
             function applyFiltersAndRender() {
                 const query = (document.getElementById('filterName').value || '').trim().toLowerCase();
-                const activeFilter = document.getElementById('filterIsActive').value;
+                const statusFilter = document.getElementById('filterIsActive').value;
 
                 document.getElementById('btnClearSearch').classList.toggle('d-none', query.length === 0);
 
                 const filtered = allUsers.filter(u => {
                     const roleMatch = !selectedRole || normalizeRole(u.role) === selectedRole;
-                    const statusMatch = activeFilter === '' || String(Boolean(u.isActive)) === activeFilter;
+                    const state = getUserAccountState(u);
+                    const statusMatch = statusFilter === '' || state === statusFilter;
                     const haystack = `${u.firstName || ''} ${u.lastName || ''} ${u.email || ''} ${u.phoneNumber || ''} ${u.serviceArea || ''} ${u.id || ''}`.toLowerCase();
                     const queryMatch = !query || haystack.includes(query);
                     return roleMatch && statusMatch && queryMatch;
@@ -348,9 +420,21 @@
                         ? new Date(user.createdAt).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' })
                         : '—';
 
-                    const statusHtml = user.isActive
-                        ? '<span class="re-status-badge re-status-active"><span class="re-status-dot"></span> Activo</span>'
-                        : '<span class="re-status-badge re-status-inactive"><span class="re-status-dot"></span> Inactivo</span>';
+                    const accountState = getUserAccountState(user);
+                    let statusHtml;
+                    if (accountState === 'inactive') {
+                        statusHtml = '<span class="re-status-badge re-status-suspended"><span class="re-status-dot"></span> Inactivo</span>'
+                            + '<small class="text-muted d-block mt-1" style="font-size:0.72rem;">Acceso suspendido</small>';
+                    } else if (accountState === 'pending') {
+                        statusHtml = '<span class="re-status-badge re-status-pending"><span class="re-status-dot"></span> Pendiente</span>'
+                            + '<small class="text-muted d-block mt-1" style="font-size:0.72rem;">Correo sin confirmar</small>';
+                    } else {
+                        const lastSignInText = user.lastSignInAt
+                            ? `Último acceso: ${new Date(user.lastSignInAt).toLocaleDateString('es-DO', { day: '2-digit', month: 'short' })}`
+                            : 'Correo verificado';
+                        statusHtml = '<span class="re-status-badge re-status-active"><span class="re-status-dot"></span> Activo</span>'
+                            + `<small class="text-muted d-block mt-1" style="font-size:0.72rem;">${escapeHtml(lastSignInText)}</small>`;
+                    }
 
                     const zoneHtml = user.serviceArea
                         ? `<span class="badge bg-light text-dark border rounded-pill px-2.5 py-1 fw-medium"><i class="bi bi-geo-alt text-success me-1"></i>${escapeHtml(user.serviceArea)}</span>`
@@ -398,6 +482,9 @@
                                     <a href="${editUrl}" class="re-action-btn" title="Editar usuario">
                                         <i class="bi bi-pencil"></i>
                                     </a>
+                                    <button type="button" class="re-action-btn btn-prompt-password" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(fullName)}" data-email="${escapeHtml(user.email)}" title="Cambiar contraseña">
+                                        <i class="bi bi-key"></i>
+                                    </button>
                                     <button type="button" class="re-action-btn re-action-btn--danger btn-prompt-delete" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(fullName)}" title="Eliminar usuario">
                                         <i class="bi bi-trash3"></i>
                                     </button>
@@ -476,11 +563,128 @@
                     return;
                 }
 
+                const pwdBtn = e.target.closest('.btn-prompt-password');
+                if (pwdBtn) {
+                    passwordTargetUser = {
+                        id: pwdBtn.dataset.id,
+                        name: pwdBtn.dataset.name || 'este usuario',
+                        email: pwdBtn.dataset.email || ''
+                    };
+                    document.getElementById('passwordModalUserSubtitle').textContent =
+                        `${passwordTargetUser.name} · ${passwordTargetUser.email}`;
+                    document.getElementById('newPasswordInput').value = '';
+                    document.getElementById('confirmPasswordInput').value = '';
+                    const pwdFeedback = document.getElementById('passwordModalFeedback');
+                    pwdFeedback.classList.add('d-none');
+                    pwdFeedback.textContent = '';
+                    passwordModal?.show();
+                    return;
+                }
+
                 const delBtn = e.target.closest('.btn-prompt-delete');
                 if (delBtn) {
                     pendingDeleteId = delBtn.dataset.id;
                     document.getElementById('deleteModalUserName').textContent = delBtn.dataset.name || 'este usuario';
                     deleteModal?.show();
+                }
+            });
+
+            document.getElementById('toggleNewPasswordBtn')?.addEventListener('click', function () {
+                const input = document.getElementById('newPasswordInput');
+                const confirmInput = document.getElementById('confirmPasswordInput');
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                confirmInput.type = show ? 'text' : 'password';
+                this.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+            });
+
+            document.getElementById('changePasswordForm')?.addEventListener('submit', async e => {
+                e.preventDefault();
+                if (!passwordTargetUser) return;
+
+                const pwdFeedback = document.getElementById('passwordModalFeedback');
+                const newPassword = document.getElementById('newPasswordInput').value;
+                const confirmPassword = document.getElementById('confirmPasswordInput').value;
+
+                const showPwdFeedback = (msg, type) => {
+                    pwdFeedback.className = `alert alert-${type} rounded-3 small mb-3`;
+                    pwdFeedback.textContent = msg;
+                };
+
+                if (!newPassword || newPassword.length < 6) {
+                    showPwdFeedback('La nueva contraseña debe tener al menos 6 caracteres.', 'danger');
+                    return;
+                }
+                if (newPassword !== confirmPassword) {
+                    showPwdFeedback('Las contraseñas no coinciden.', 'danger');
+                    return;
+                }
+
+                const btn = document.getElementById('submitChangePasswordBtn');
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Actualizando...';
+                pwdFeedback.classList.add('d-none');
+
+                try {
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const response = await fetch('@Url.Action("ChangePasswordFromApi", "Users")', {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': token
+                        },
+                        body: JSON.stringify({
+                            UserId: passwordTargetUser.id,
+                            NewPassword: newPassword
+                        })
+                    });
+
+                    if (!response.ok) {
+                        const errText = (await response.text())?.trim();
+                        throw new Error(errText || 'No se pudo actualizar la contraseña.');
+                    }
+
+                    passwordModal?.hide();
+                    showAlert(`Contraseña actualizada para ${passwordTargetUser.name}.`, 'success');
+                } catch (err) {
+                    showPwdFeedback(err.message || 'No se pudo actualizar la contraseña.', 'danger');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-shield-check me-1"></i> Actualizar contraseña';
+                }
+            });
+
+            document.getElementById('sendPasswordResetBtn')?.addEventListener('click', async function () {
+                if (!passwordTargetUser) return;
+
+                const btn = this;
+                const pwdFeedback = document.getElementById('passwordModalFeedback');
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Enviando...';
+                pwdFeedback.classList.add('d-none');
+
+                try {
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const response = await fetch('@Url.Action("SendPasswordResetFromApi", "Users")?id=' + encodeURIComponent(passwordTargetUser.id), {
+                        method: 'POST',
+                        headers: {
+                            'RequestVerificationToken': token
+                        }
+                    });
+
+                    if (!response.ok) {
+                        const errText = (await response.text())?.trim();
+                        throw new Error(errText || 'No se pudo enviar el correo de recuperación.');
+                    }
+
+                    pwdFeedback.className = 'alert alert-success rounded-3 small mb-3';
+                    pwdFeedback.textContent = `Correo de recuperación enviado a ${passwordTargetUser.email}.`;
+                } catch (err) {
+                    pwdFeedback.className = 'alert alert-danger rounded-3 small mb-3';
+                    pwdFeedback.textContent = err.message || 'No se pudo enviar el correo de recuperación.';
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-envelope-arrow-up me-1"></i> Enviar correo';
                 }
             });
 

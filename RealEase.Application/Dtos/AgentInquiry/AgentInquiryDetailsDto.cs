@@ -16,6 +16,7 @@ public sealed class AgentInquiryDetailsDto
     public string? Message { get; set; }
     public long? PropertyId { get; set; }
     public Guid? AgentId { get; set; }
+    public Guid? RegisteredClientId { get; set; }
     public string Status { get; set; } = "pending";
     public DateTime CreatedAt { get; set; }
 }

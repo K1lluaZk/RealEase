@@ -4,20 +4,19 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using RealEase.Infrastructure.Core;
 using RealEase.Application.Dtos.Visit;
 using RealEase.Domain.Entities;
-using RealEase.Infrastructure.Repositories;
+using RealEase.Infrastructure.Interfaces;
 
 namespace RealEase.Application.Services
 {
     public class VisitService
     {
         private readonly ILogger<VisitService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly VisitRepository _visitRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IVisitRepository _visitRepository;
 
-        public VisitService(UnitOfWork unitOfWork, VisitRepository visitRepository, ILogger<VisitService> logger)
+        public VisitService(IUnitOfWork unitOfWork, IVisitRepository visitRepository, ILogger<VisitService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;
@@ -27,24 +26,7 @@ namespace RealEase.Application.Services
         public async Task<List<VisitDto>> GetAllVisitsAsync()
         {
             var visits = await _visitRepository.GetAllAsync();
-            var visitDtos = new List<VisitDto>();
-
-            foreach (var visit in visits)
-            {
-                visitDtos.Add(new VisitDto
-                {
-                    Id = visit.Id,
-                    PropertyId = visit.PropertyId,
-                    UserId = visit.UserId, // Cambiado internamente a Guid
-                    VisitDate = visit.VisitDate,
-                    Status = visit.Status,
-                    Notes = visit.Notes,
-                    CreatedAt = visit.CreatedAt,
-                    UpdatedAt = visit.UpdatedAt
-                });
-            }
-
-            return visitDtos;
+            return visits.Select(ToDto).ToList();
         }
 
         public async Task<List<VisitDto>> GetVisitsForClientAsync(Guid userId) =>
@@ -203,18 +185,7 @@ namespace RealEase.Application.Services
             // Nota: Cambiamos la firma del parámetro clientid a Guid? para coincidir con la BD
             var utcVisitDate = visitdate.HasValue ? NormalizeUtc(visitdate.Value) : (DateTime?)null;
             var visits = await _visitRepository.GetFilteredVisitsAsync(utcVisitDate, propertyid, clientid, status);
-
-            return visits.Select(u => new VisitDto
-            {
-                Id = u.Id,
-                PropertyId = u.PropertyId,
-                UserId = u.UserId,
-                VisitDate = u.VisitDate,
-                Status = u.Status,
-                Notes = u.Notes,
-                CreatedAt = u.CreatedAt,
-                UpdatedAt = u.UpdatedAt
-            }).ToList();
+            return visits.Select(ToDto).ToList();
         }
 
         private static DateTime NormalizeUtc(DateTime value) => value.Kind switch
@@ -228,8 +199,8 @@ namespace RealEase.Application.Services
         private static VisitDto ToDto(Visit visit) => new()
         {
             Id = visit.Id,
-            PropertyId = visit.PropertyId,
-            UserId = visit.UserId,
+            PropertyId = visit.PropertyId ?? 0,
+            UserId = visit.UserId ?? Guid.Empty,
             VisitDate = visit.VisitDate,
             Status = visit.Status,
             Notes = visit.Notes,

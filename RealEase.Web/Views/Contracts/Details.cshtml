@@ -1,63 +1,264 @@
-@using RealEase.Domain.Entities
 @using RealEase.Domain.Models
-@model Contract
+@model RealEase.Web.ViewsModels.ContractDetailsViewModel
 
 @{
-    ViewData["Title"] = "Detalles del contrato";
+    var contract = Model.Contract;
+    var balance = Model.Balance;
+    ViewData["Title"] = $"Contrato #{contract.Id}";
+
+    var isClient = User.IsInRole(UserRoles.Client);
+    var isManager = User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent);
+    var isSale = ContractTypes.Normalize(contract.ContractType) == ContractTypes.Sale;
+    var normalizedStatus = ContractStatuses.Normalize(contract.Status) ?? ContractStatuses.Pending;
+    var isCancelled = normalizedStatus == ContractStatuses.Cancelled;
+    var paidPercent = balance.Total > 0
+        ? Math.Min(100, (int)Math.Round(balance.Paid / balance.Total * 100m))
+        : 0;
+
+    var statusLabel = normalizedStatus switch
+    {
+        ContractStatuses.Pending => "Pendiente",
+        ContractStatuses.Signed => "Firmado",
+        ContractStatuses.Active => "Activo",
+        ContractStatuses.Cancelled => "Cancelado",
+        _ => contract.Status
+    };
+
+    string PaymentStatusLabel(string? status) => PaymentStatuses.Normalize(status) switch
+    {
+        PaymentStatuses.Completed => "Confirmado",
+        PaymentStatuses.Pending => "En verificación",
+        PaymentStatuses.Failed => "Rechazado",
+        PaymentStatuses.Refunded => "Reembolsado",
+        _ => status ?? "Pendiente"
+    };
 }
 
 <section class="re-crud-section">
     <div class="page-heading">
         <div>
-            <span class="eyebrow">Contratos · #@Model.Id</span>
+            <span class="eyebrow">Contratos · #@contract.Id</span>
             <h1>Detalles del contrato</h1>
-            <p>Revisa las partes involucradas, vigencia y monto total acordado.</p>
+            <p>Revisa las condiciones, el balance de pagos y el estado actual del acuerdo.</p>
         </div>
-        <a asp-action="Index" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
-            <i class="bi bi-arrow-left me-1"></i> Volver a contratos
-        </a>
+        <div class="d-flex gap-2">
+            @if (isClient)
+            {
+                <a asp-controller="Client" asp-action="Dashboard" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+                    <i class="bi bi-grid-1x2 me-1"></i> Mi Panel
+                </a>
+            }
+            <a asp-action="Index" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+                <i class="bi bi-arrow-left me-1"></i> Volver a contratos
+            </a>
+        </div>
     </div>
 
-    <div class="detail-card card border-0">
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success rounded-4 shadow-sm mb-4">
+            <i class="bi bi-check-circle-fill me-2"></i>@success
+        </div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger rounded-4 shadow-sm mb-4">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@error
+        </div>
+    }
+
+    <div class="detail-card card border-0 mb-4">
         <div class="detail-card-header">
-            <span class="detail-icon"><i class="bi bi-file-earmark-text"></i></span>
+            <span class="detail-icon"><i class="bi @(isSale ? "bi-house-heart" : "bi-file-earmark-text")"></i></span>
             <div>
-                <span class="eyebrow">Acuerdo #@Model.Id</span>
-                <h2>@Model.TotalAmount.ToString("C0")</h2>
+                <span class="eyebrow">@(isSale ? "Contrato de Compraventa" : "Contrato de Alquiler") · #@contract.Id</span>
+                <h2>@contract.TotalAmount.ToString("C0")</h2>
             </div>
-            <span class="status-pill">@(Model.Status ?? "Sin estado")</span>
+            <span class="status-pill">@statusLabel</span>
+        </div>
+
+        <!-- Payment progress summary -->
+        <div class="p-3 bg-light rounded-4 border mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span class="small fw-bold text-dark">Progreso de pago verificado (@paidPercent%)</span>
+                <span class="small text-secondary">
+                    Confirmado: <strong class="text-success">@balance.Paid.ToString("C0")</strong> ·
+                    Saldo pendiente: <strong class="@(balance.Outstanding > 0 ? "text-warning-emphasis" : "text-success")">@balance.Outstanding.ToString("C0")</strong>
+                </span>
+            </div>
+            <div class="progress rounded-pill" style="height: 10px;">
+                <div class="progress-bar bg-success" role="progressbar" style="width: @paidPercent%;" aria-valuenow="@paidPercent" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
         </div>
 
         <div class="detail-grid">
             <div>
                 <span>Cliente / Inquilino</span>
-                <strong class="text-break font-monospace small">@Model.ClientId</strong>
+                <strong class="text-break font-monospace small">@(contract.ClientId == Guid.Empty ? "Sin cliente asignado" : contract.ClientId.ToString())</strong>
             </div>
             <div>
                 <span>Agente Asignado</span>
-                <strong class="text-break font-monospace small">@(Model.AgentId?.ToString() ?? "Sin agente asignado")</strong>
+                <strong class="text-break font-monospace small">@(contract.AgentId?.ToString() ?? "Sin agente asignado")</strong>
             </div>
             <div>
                 <span>Propiedad</span>
                 <strong>
-                    <a asp-controller="Properties" asp-action="Details" asp-route-id="@Model.PropertyId" class="text-dark text-decoration-none hover-success">
-                        <i class="bi bi-house-door text-success me-1"></i>Propiedad #@Model.PropertyId
-                    </a>
+                    @if (contract.PropertyId > 0)
+                    {
+                        <a asp-controller="Properties" asp-action="Details" asp-route-id="@contract.PropertyId" class="text-dark text-decoration-none hover-success">
+                            <i class="bi bi-house-door text-success me-1"></i>@(string.IsNullOrWhiteSpace(contract.PropertyTitle) ? $"Propiedad #{contract.PropertyId}" : contract.PropertyTitle)
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="text-secondary">Sin propiedad</span>
+                    }
                 </strong>
             </div>
             <div>
-                <span>Vigencia</span>
-                <strong>@Model.StartDate.ToString("dd/MM/yyyy") – @Model.EndDate.ToString("dd/MM/yyyy")</strong>
+                <span>@(isSale ? "Acuerdo y cierre" : "Vigencia del alquiler")</span>
+                <strong>@contract.StartDate.ToString("dd/MM/yyyy") – @contract.EndDate.ToString("dd/MM/yyyy")</strong>
             </div>
         </div>
 
-        @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+        @if (isManager)
         {
             <div class="detail-actions">
                 <a asp-action="Index" class="btn btn-light border rounded-pill px-4 fw-semibold">Cerrar</a>
-                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-realease">
-                    <i class="bi bi-pencil-square"></i> Editar contrato
+                <a asp-action="Edit" asp-route-id="@contract.Id" class="btn btn-realease">
+                    <i class="bi bi-pencil-square"></i> Editar / Cambiar estado
                 </a>
+            </div>
+        }
+    </div>
+
+    <!-- Client Payment Submission Card -->
+    @if (isClient && !isCancelled && balance.Outstanding > 0)
+    {
+        <div class="detail-card card border-0 mb-4">
+            <div class="d-flex align-items-center gap-3 mb-3 pb-3 border-bottom">
+                <span class="detail-icon"><i class="bi bi-credit-card-2-front"></i></span>
+                <div>
+                    <h3 class="h5 fw-bold text-dark mb-0">Realizar pago del contrato</h3>
+                    <p class="text-secondary small mb-0">Registra tu abono o pago completo. El agente lo verificará para confirmar y activar tu contrato.</p>
+                </div>
+            </div>
+
+            <form asp-controller="Contracts" asp-action="Pay" method="post" class="row g-3 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="contractId" value="@contract.Id" />
+
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold text-dark" for="clientPayAmount">Monto a pagar (máx. @balance.Outstanding.ToString("C2"))</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light">$</span>
+                        <input id="clientPayAmount" name="amount" type="number" step="0.01" min="0.01"
+                               max="@balance.Outstanding.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                               value="@balance.Outstanding.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                               class="form-control" required />
+                    </div>
+                </div>
+
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold text-dark" for="clientPayMethod">Método de pago</label>
+                    <select id="clientPayMethod" name="paymentMethod" class="form-select" required>
+                        <option value="Transferencia bancaria" selected>Transferencia bancaria</option>
+                        <option value="Tarjeta">Tarjeta de crédito / débito</option>
+                        <option value="Efectivo">Efectivo en oficina</option>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-realease w-100">
+                        <i class="bi bi-check2-circle me-1"></i> Enviar pago
+                    </button>
+                </div>
+            </form>
+        </div>
+    }
+
+    <!-- Contract Payments Table -->
+    <div class="detail-card card border-0">
+        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <div>
+                <h3 class="h5 fw-bold text-dark mb-0">Pagos asociados a este contrato</h3>
+                <p class="text-secondary small mb-0">Historial de pagos registrados y estado de verificación.</p>
+            </div>
+            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-1.5 fw-semibold">@Model.Payments.Count pago(s)</span>
+        </div>
+
+        @if (Model.Payments.Count == 0)
+        {
+            <p class="text-secondary small text-center py-4 mb-0">Aún no se han registrado pagos para este contrato.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>Fecha</th>
+                            <th>Método</th>
+                            <th>Monto</th>
+                            <th>Estado</th>
+                            @if (isManager)
+                            {
+                                <th class="text-end">Verificación</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var payment in Model.Payments)
+                        {
+                            var norm = PaymentStatuses.Normalize(payment.Status);
+                            var badgeClass = norm == PaymentStatuses.Completed
+                                ? "bg-success-subtle text-success"
+                                : norm == PaymentStatuses.Failed
+                                    ? "bg-danger-subtle text-danger"
+                                    : "bg-warning-subtle text-warning-emphasis";
+                            <tr>
+                                <td class="fw-bold">#@payment.Id</td>
+                                <td class="small text-secondary">@payment.PaymentDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt")</td>
+                                <td class="small">@payment.PaymentMethod</td>
+                                <td class="fw-bold text-dark">@payment.Amount.ToString("C2")</td>
+                                <td><span class="badge @badgeClass rounded-pill px-2.5 py-1">@PaymentStatusLabel(payment.Status)</span></td>
+                                @if (isManager)
+                                {
+                                    <td class="text-end">
+                                        @if (norm == PaymentStatuses.Pending)
+                                        {
+                                            <div class="d-inline-flex gap-1.5">
+                                                <form asp-controller="Payments" asp-action="Verify" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@payment.Id" />
+                                                    <input type="hidden" name="status" value="@PaymentStatuses.Completed" />
+                                                    <input type="hidden" name="returnUrl" value="@Url.Action("Details", "Contracts", new { id = contract.Id })" />
+                                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
+                                                        <i class="bi bi-check2 me-1"></i> Confirmar
+                                                    </button>
+                                                </form>
+                                                <form asp-controller="Payments" asp-action="Verify" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@payment.Id" />
+                                                    <input type="hidden" name="status" value="@PaymentStatuses.Failed" />
+                                                    <input type="hidden" name="returnUrl" value="@Url.Action("Details", "Contracts", new { id = contract.Id })" />
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2.5 fw-semibold">
+                                                        <i class="bi bi-x-lg"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">Procesado</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
         }
     </div>

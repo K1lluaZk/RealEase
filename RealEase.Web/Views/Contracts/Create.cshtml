@@ -1,4 +1,5 @@
 @using RealEase.Domain.Models
+@using System.Globalization
 @model RealEase.Web.ViewsModels.ContractCreateViewModel
 @{
     ViewData["Title"] = "Nuevo contrato";
@@ -14,7 +15,10 @@
     </nav>
     <div class="contract-heading">
         <span class="contract-heading-icon"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i></span>
-        <div><h1>Nuevo contrato</h1><p>Define las partes, la vigencia y el monto del acuerdo.</p></div>
+        <div>
+            <h1>Nuevo contrato</h1>
+            <p>El tipo de acuerdo (Alquiler o Compraventa) y el monto se ajustan automáticamente al precio de la propiedad elegida.</p>
+        </div>
     </div>
     @if (ViewData["ApiError"] is string apiError)
     {
@@ -27,16 +31,16 @@
             <section class="contract-section" aria-labelledby="partiesHeading">
                 <div class="contract-section-heading">
                     <span class="contract-step">01</span>
-                    <div><h2 id="partiesHeading">Partes del contrato</h2><p>Selecciona el cliente y la propiedad de alquiler.</p></div>
+                    <div><h2 id="partiesHeading">Partes y propiedad</h2><p>Selecciona el cliente y la propiedad (en alquiler o en venta).</p></div>
                 </div>
                 <div class="contract-fields">
                     <div class="contract-field full">
                         <label for="clientIdInput">Cliente</label>
                         <select class="form-select" id="clientIdInput" required>
-                            <option value="" selected disabled>Seleccionar cliente</option>
+                            <option value="" selected="@(!Model.SelectedClientId.HasValue)" disabled>Seleccionar cliente</option>
                             @foreach (var client in Model.Clients)
                             {
-                                <option value="@client.Id">@client.FullName · @client.Email</option>
+                                <option value="@client.Id" selected="@(Model.SelectedClientId == client.Id)">@client.FullName · @client.Email</option>
                             }
                         </select>
                         @if (Model.Clients.Count == 0)
@@ -47,31 +51,43 @@
                     <div class="contract-field full">
                         <label for="propertyIdInput">Propiedad</label>
                         <select class="form-select" id="propertyIdInput" required>
-                            <option value="" selected disabled>Seleccionar propiedad</option>
+                            <option value="" selected="@(!Model.SelectedPropertyId.HasValue)" disabled>Seleccionar propiedad</option>
                             @foreach (var property in Model.Properties)
                             {
-                                <option value="@property.Id">#@property.Id · @property.Title · @property.City</option>
+                                var isSale = ContractTypes.Normalize(property.ListingType) == ContractTypes.Sale;
+                                var typeLabel = isSale ? "Compra/Venta" : "Alquiler";
+                                var priceLabel = isSale
+                                    ? (property.SalePrice.HasValue ? $"{property.SalePrice.Value:C0}" : "Sin precio de venta")
+                                    : $"{property.PricePerNight:C0}/noche";
+                                <option value="@property.Id"
+                                        data-listing-type="@(isSale ? "sale" : "rent")"
+                                        data-price-night="@property.PricePerNight.ToString(CultureInfo.InvariantCulture)"
+                                        data-sale-price="@(property.SalePrice?.ToString(CultureInfo.InvariantCulture) ?? "")"
+                                        selected="@(Model.SelectedPropertyId == property.Id)">
+                                    [@typeLabel · @priceLabel] #@property.Id · @property.Title @(string.IsNullOrWhiteSpace(property.City) ? "" : $"· {property.City}")
+                                </option>
                             }
                         </select>
                         @if (Model.Properties.Count == 0)
                         {
-                            <span class="contract-help text-danger">No hay propiedades de alquiler disponibles.</span>
+                            <span class="contract-help text-danger">No hay propiedades disponibles para contrato.</span>
                         }
+                        <div id="contractTypeBanner" class="alert alert-light border rounded-3 py-2 px-3 small mt-2 mb-0 d-none"></div>
                     </div>
                 </div>
             </section>
             <section class="contract-section" aria-labelledby="datesHeading">
                 <div class="contract-section-heading">
                     <span class="contract-step">02</span>
-                    <div><h2 id="datesHeading">Vigencia</h2><p>Indica las fechas acordadas.</p></div>
+                    <div><h2 id="datesHeading">Vigencia / Cierre</h2><p id="datesSubtitle">Indica las fechas del acuerdo según el tipo de operación.</p></div>
                 </div>
                 <div class="contract-fields">
                     <div class="contract-field">
-                        <label for="startDateInput">Fecha de inicio</label>
+                        <label for="startDateInput" id="startDateLabel">Fecha de inicio</label>
                         <input type="date" class="form-control" id="startDateInput" required />
                     </div>
                     <div class="contract-field">
-                        <label for="endDateInput">Fecha de fin</label>
+                        <label for="endDateInput" id="endDateLabel">Fecha de fin</label>
                         <input type="date" class="form-control" id="endDateInput" required />
                     </div>
                 </div>
@@ -79,25 +95,26 @@
             <section class="contract-section" aria-labelledby="termsHeading">
                 <div class="contract-section-heading">
                     <span class="contract-step">03</span>
-                    <div><h2 id="termsHeading">Condiciones</h2><p>Registra el monto total y el estado inicial.</p></div>
+                    <div><h2 id="termsHeading">Condiciones financieras</h2><p>El monto se calcula automáticamente con el precio de la propiedad.</p></div>
                 </div>
                 <div class="contract-fields">
                     <div class="contract-field">
-                        <label for="monthlyAmountInput">Monto total (RD$)</label>
-                        <input type="number" min="0.01" step="0.01" class="form-control" id="monthlyAmountInput" placeholder="0.00" required />
+                        <label for="monthlyAmountInput" id="amountLabel">Monto total calculado</label>
+                        <input type="number" min="0.01" step="0.01" class="form-control bg-light fw-bold" id="monthlyAmountInput" placeholder="0.00" readonly required />
+                        <span class="contract-help" id="pricingBreakdown">Selecciona una propiedad y las fechas para calcular el monto.</span>
                     </div>
                     <div class="contract-field">
                         <label for="statusInput">Estado inicial</label>
                         @if (isAdmin)
                         {
                             <select class="form-select" id="statusInput" required>
-                                <option value="Pending" selected>Pendiente</option>
+                                <option value="pending" selected>Pendiente</option>
                             </select>
                         }
                         else
                         {
                             <input type="hidden" id="statusInput" value="pending" />
-                            <input class="form-control" value="Pendiente de aprobación" readonly />
+                            <input class="form-control bg-light" value="Pendiente de pago y aprobación" readonly />
                         }
                     </div>
                 </div>
@@ -110,13 +127,14 @@
         <aside class="contract-panel contract-summary" aria-label="Resumen del contrato">
             <div class="contract-summary-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i><h2>Resumen</h2></div>
             <dl aria-live="polite">
+                <div><dt>Tipo de contrato</dt><dd id="summaryType">Sin definir</dd></div>
                 <div><dt>Cliente</dt><dd id="summaryClient">Sin seleccionar</dd></div>
                 <div><dt>Propiedad</dt><dd id="summaryProperty">Sin seleccionar</dd></div>
-                <div><dt>Vigencia</dt><dd id="summaryDates">Sin definir</dd></div>
+                <div><dt id="summaryDatesLabel">Vigencia</dt><dd id="summaryDates">Sin definir</dd></div>
                 <div><dt>Monto total</dt><dd id="summaryAmount">Sin definir</dd></div>
                 <div><dt>Estado</dt><dd id="summaryStatus">Pendiente</dd></div>
             </dl>
-            <div class="contract-note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i> Revisa los datos antes de guardar. La fecha de fin debe ser posterior a la de inicio.</div>
+            <div class="contract-note" id="summaryNote"><i class="bi bi-info-circle me-1" aria-hidden="true"></i> El monto final se valida en el servidor contra el precio vigente del inmueble.</div>
         </aside>
     </div>
 </section>
@@ -125,26 +143,89 @@
         (() => {
             const form = document.getElementById('contractForm');
             const field = id => document.getElementById(id);
-            const selected = id => {
+            const selectedOption = id => {
                 const select = field(id);
-                return select.value ? select.options[select.selectedIndex].textContent.trim() : '';
+                return select && select.value ? select.options[select.selectedIndex] : null;
             };
             const dateLabel = value => value ? new Date(value + 'T12:00:00').toLocaleDateString('es-DO') : '—';
+            const formatMoney = value => '$' + Number(value).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
             const update = () => {
-                field('summaryClient').textContent = selected('clientIdInput') || 'Sin seleccionar';
-                field('summaryProperty').textContent = selected('propertyIdInput') || 'Sin seleccionar';
+                const clientOpt = selectedOption('clientIdInput');
+                const propOpt = selectedOption('propertyIdInput');
+                const listingType = propOpt?.dataset.listingType || 'rent';
+                const isSale = listingType === 'sale';
+                const priceNight = Number(propOpt?.dataset.priceNight || 0);
+                const salePrice = Number(propOpt?.dataset.salePrice || 0);
+
+                field('summaryClient').textContent = clientOpt ? clientOpt.textContent.trim() : 'Sin seleccionar';
+                field('summaryProperty').textContent = propOpt ? propOpt.textContent.trim() : 'Sin seleccionar';
+                field('summaryType').textContent = propOpt ? (isSale ? 'Compraventa de inmueble' : 'Alquiler de inmueble') : 'Sin definir';
+
+                // Adapt labels to Rent vs Sale
+                field('datesHeading').textContent = isSale ? 'Acuerdo y cierre' : 'Vigencia del alquiler';
+                field('datesSubtitle').textContent = isSale
+                    ? 'Indica la fecha de firma del acuerdo y la fecha estimada de cierre/entrega.'
+                    : 'Indica la fecha de entrada y salida para calcular las noches de estadía.';
+                field('startDateLabel').textContent = isSale ? 'Fecha de acuerdo / firma' : 'Fecha de inicio';
+                field('endDateLabel').textContent = isSale ? 'Fecha estimada de cierre / entrega' : 'Fecha de fin';
+                field('summaryDatesLabel').textContent = isSale ? 'Firma y cierre' : 'Vigencia';
+                field('amountLabel').textContent = isSale ? 'Precio de compraventa' : 'Monto total de alquiler';
+
+                const banner = field('contractTypeBanner');
+                if (propOpt) {
+                    banner.classList.remove('d-none');
+                    banner.className = isSale
+                        ? 'alert alert-primary border-0 rounded-3 py-2 px-3 small mt-2 mb-0'
+                        : 'alert alert-success border-0 rounded-3 py-2 px-3 small mt-2 mb-0';
+                    banner.textContent = isSale
+                        ? `Contrato de Compraventa · Precio fijado de la propiedad: ${salePrice > 0 ? formatMoney(salePrice) : 'Sin precio configurado'}.`
+                        : `Contrato de Alquiler · Tarifa por noche: ${priceNight > 0 ? formatMoney(priceNight) : 'Sin tarifa configurada'}.`;
+                } else {
+                    banner.classList.add('d-none');
+                }
+
                 const start = field('startDateInput').value;
                 const end = field('endDateInput').value;
                 field('summaryDates').textContent = start || end ? dateLabel(start) + ' – ' + dateLabel(end) : 'Sin definir';
-                field('endDateInput').setCustomValidity(start && end && end <= start ? 'La fecha de fin debe ser posterior al inicio.' : '');
-                const amount = field('monthlyAmountInput').value;
-                field('summaryAmount').textContent = amount ? 'RD$ ' + Number(amount).toLocaleString('es-DO', { minimumFractionDigits: 2 }) : 'Sin definir';
+
+                const endInput = field('endDateInput');
+                const amountInput = field('monthlyAmountInput');
+                const breakdown = field('pricingBreakdown');
+
+                if (isSale) {
+                    endInput.setCustomValidity(start && end && end < start ? 'La fecha de cierre no puede ser anterior a la fecha del acuerdo.' : '');
+                    if (propOpt && salePrice > 0) {
+                        amountInput.value = salePrice.toFixed(2);
+                        breakdown.textContent = `Precio de venta del inmueble: ${formatMoney(salePrice)}.`;
+                    } else {
+                        amountInput.value = '';
+                        breakdown.textContent = propOpt ? 'Esta propiedad en venta no tiene precio de venta configurado.' : 'Selecciona una propiedad.';
+                    }
+                } else {
+                    endInput.setCustomValidity(start && end && end <= start ? 'La fecha de fin debe ser posterior al inicio.' : '');
+                    if (propOpt && start && end && end > start && priceNight > 0) {
+                        const msPerDay = 86400000;
+                        const nights = Math.round((new Date(end + 'T00:00:00Z') - new Date(start + 'T00:00:00Z')) / msPerDay);
+                        const total = nights * priceNight;
+                        amountInput.value = total.toFixed(2);
+                        breakdown.textContent = `${nights} noche(s) × ${formatMoney(priceNight)} = ${formatMoney(total)}.`;
+                    } else {
+                        amountInput.value = '';
+                        breakdown.textContent = 'Selecciona propiedad y fechas válidas para calcular el total.';
+                    }
+                }
+
+                const amount = amountInput.value;
+                field('summaryAmount').textContent = amount ? formatMoney(amount) : 'Sin definir';
                 const status = field('statusInput');
                 field('summaryStatus').textContent = status.tagName === 'SELECT' ? status.options[status.selectedIndex].textContent : 'Pendiente de aprobación';
             };
+
             form.addEventListener('input', update);
             form.addEventListener('change', update);
             update();
+
             form.addEventListener('submit', async event => {
                 event.preventDefault();
                 if (!form.reportValidity()) return;
@@ -152,10 +233,12 @@
                 const errorBox = field('contractFormError');
                 errorBox.classList.add('d-none');
                 button.disabled = true;
+                const propOpt = selectedOption('propertyIdInput');
                 const payload = {
                     ClientId: field('clientIdInput').value,
                     AgentId: field('agentIdInput')?.value.trim() || null,
                     PropertyId: Number(field('propertyIdInput').value),
+                    ContractType: propOpt?.dataset.listingType || 'rent',
                     StartDate: field('startDateInput').value,
                     EndDate: field('endDateInput').value,
                     TotalAmount: Number(field('monthlyAmountInput').value),

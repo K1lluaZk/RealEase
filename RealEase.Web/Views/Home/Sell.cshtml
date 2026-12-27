@@ -1,3 +1,4 @@
+@using System.Security.Claims
 @model RealEase.Application.Dtos.AgentInquiry.AgentInquiryDto
 
 @{
@@ -99,6 +100,18 @@
                                         @if (TempData["InquiryAgentPhone"] is string agentPhone && !string.IsNullOrWhiteSpace(agentPhone)) { <a href="tel:@agentPhone">@agentPhone</a> }
                                     </div>
                                 }
+                                @if (User.Identity?.IsAuthenticated != true && TempData["InquiryLeadEmail"] is string leadEmail)
+                                {
+                                    <div class="mt-3 pt-2 border-top">
+                                        <p class="small mb-2">¿Quieres dar seguimiento o formalizar contratos en RealEase? Crea tu cuenta de cliente con el mismo correo:</p>
+                                        <a asp-controller="Account" asp-action="Register"
+                                           asp-route-email="@leadEmail"
+                                           asp-route-name="@TempData["InquiryLeadName"]"
+                                           class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
+                                            <i class="bi bi-person-plus me-1"></i> Crear cuenta de cliente
+                                        </a>
+                                    </div>
+                                }
                             </div>
                         </div>
                     </div>
@@ -119,7 +132,7 @@
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-dark" for="sellerName">Tu Nombre completo</label>
-                            <input id="sellerName" name="Name" class="form-control rounded-pill bg-light border px-3" placeholder="Ej. Juan Pérez" autocomplete="name" required maxlength="120" />
+                            <input id="sellerName" name="Name" value="@(User.Identity?.IsAuthenticated == true ? User.Identity.Name : "")" class="form-control rounded-pill bg-light border px-3" placeholder="Ej. Juan Pérez" autocomplete="name" required maxlength="120" />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-dark" for="sellerPhone">Teléfono / WhatsApp</label>
@@ -129,7 +142,7 @@
 
                     <div>
                         <label class="form-label small fw-bold text-dark" for="sellerEmail">Correo electrónico</label>
-                        <input id="sellerEmail" name="Email" type="email" class="form-control rounded-pill bg-light border px-3" placeholder="correo@ejemplo.com" autocomplete="email" required maxlength="254" />
+                        <input id="sellerEmail" name="Email" type="email" value="@(User.Identity?.IsAuthenticated == true ? User.FindFirstValue(ClaimTypes.Email) : "")" class="form-control rounded-pill bg-light border px-3" placeholder="correo@ejemplo.com" autocomplete="email" required maxlength="254" />
                     </div>
 
                     <div>

@@ -1,13 +1,12 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using RealEase.Application.Dtos.AgentInquiry;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Application.Dtos.Property;
 using RealEase.Application.Dtos.Visit;
 using RealEase.Domain.Models;
-using RealEase.Persistence.Context;
+using RealEase.Web.Models;
 using RealEase.Web.Services;
 using RealEase.Web.ViewsModels;
 
@@ -16,16 +15,13 @@ namespace RealEase.Web.Controllers
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
     public class AgentController : Controller
     {
-        private readonly RealEaseDbContext _dbContext;
         private readonly RealEaseApiClient _api;
         private readonly ILogger<AgentController> _logger;
 
         public AgentController(
-            RealEaseDbContext dbContext,
             RealEaseApiClient api,
             ILogger<AgentController> logger)
         {
-            _dbContext = dbContext;
             _api = api;
             _logger = logger;
         }
@@ -37,8 +33,15 @@ namespace RealEase.Web.Controllers
             if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId) && !isAdmin)
                 return Forbid();
 
-            var agentUser = await _dbContext.Users.AsNoTracking()
-                .SingleOrDefaultAsync(u => u.Id == agentId, cancellationToken);
+            CurrentUserModel? agentProfile = null;
+            try
+            {
+                agentProfile = await _api.GetCurrentUserAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudo obtener el perfil del agente desde la API.");
+            }
 
             // La API devuelve solo las solicitudes del agente (o todas si es administrador).
             List<AgentInquiryDetailsDto> inquiries = new();
@@ -105,9 +108,9 @@ namespace RealEase.Web.Controllers
 
             var viewModel = new AgentDashboardViewModel
             {
-                AgentName = agentUser != null ? $"{agentUser.FirstName} {agentUser.LastName}".Trim() : (User.Identity?.Name ?? "Agente Inmobiliario"),
-                AgentEmail = agentUser?.Email ?? (User.FindFirstValue(ClaimTypes.Email) ?? string.Empty),
-                ServiceArea = agentUser?.ServiceArea ?? "República Dominicana",
+                AgentName = !string.IsNullOrWhiteSpace(agentProfile?.FullName) ? agentProfile.FullName : (User.Identity?.Name ?? "Agente Inmobiliario"),
+                AgentEmail = !string.IsNullOrWhiteSpace(agentProfile?.Email) ? agentProfile.Email : (User.FindFirstValue(ClaimTypes.Email) ?? string.Empty),
+                ServiceArea = !string.IsNullOrWhiteSpace(agentProfile?.ServiceArea) ? agentProfile.ServiceArea : "República Dominicana",
                 PendingInquiriesCount = pendingInquiries,
                 UpcomingVisitsCount = upcomingVisits.Count,
                 ActiveContractsCount = activeContracts.Count,

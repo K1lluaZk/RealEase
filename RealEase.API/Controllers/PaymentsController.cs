@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using RealEase.Application.Dtos.Payment;
 using RealEase.Application.Services;
@@ -77,6 +78,59 @@ namespace RealEase.WebAPI.Controllers
             return CreatedAtAction(nameof(GetById), new { id = paymentId }, paymentId);
         }
 
+        [HttpPost("mine")]
+        [Authorize(Roles = UserRoles.Client)]
+        public async Task<ActionResult<long>> CreateForClient([FromBody] ClientPaymentRequest request)
+        {
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var clientId))
+                return Forbid();
+
+            var contract = await _contractService.GetContractByIdAsync(request.ContractId);
+            if (contract is null)
+                return NotFound("Contrato no encontrado.");
+            if (contract.ClientId != clientId)
+                return Forbid();
+
+            var dto = new PaymentDto
+            {
+                ContractId = request.ContractId,
+                TenantId = clientId,
+                Amount = request.Amount,
+                PaymentMethod = request.PaymentMethod.Trim(),
+                PaymentDate = DateTime.UtcNow,
+                Status = PaymentStatuses.Pending
+            };
+
+            long paymentId;
+            try { paymentId = await _paymentService.AddPaymentAsync(dto); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
+            if (paymentId == 0) return BadRequest("No se pudo registrar tu pago.");
+
+            return CreatedAtAction(nameof(GetById), new { id = paymentId }, paymentId);
+        }
+
+        [HttpPut("{id:long}/verify")]
+        [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
+        public async Task<IActionResult> Verify(long id, [FromBody] VerifyPaymentRequest request)
+        {
+            var normalizedStatus = PaymentStatuses.Normalize(request.Status);
+            if (normalizedStatus is not (PaymentStatuses.Completed or PaymentStatuses.Failed))
+                return BadRequest("Solo se puede confirmar (completed) o rechazar (failed) el pago.");
+
+            if (User.IsInRole(UserRoles.Agent))
+            {
+                if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var agentId) ||
+                    !await _paymentService.IsPaymentAssignedToAgentAsync(id, agentId))
+                    return Forbid();
+            }
+
+            bool result;
+            try { result = await _paymentService.VerifyPaymentAsync(id, normalizedStatus); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
+            if (!result) return NotFound("Pago no encontrado.");
+            return NoContent();
+        }
+
         [HttpPut]
         [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> Update([FromBody] PaymentDto dto)
@@ -127,5 +181,23 @@ namespace RealEase.WebAPI.Controllers
 
         private ObjectResult RuleError(BusinessRuleException exception) =>
             StatusCode(exception.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, exception.Message);
+    }
+
+    public sealed class ClientPaymentRequest
+    {
+        [Range(1, long.MaxValue)]
+        public long ContractId { get; set; }
+
+        [Range(typeof(decimal), "0.01", "9999999999.99")]
+        public decimal Amount { get; set; }
+
+        [Required, StringLength(60)]
+        public string PaymentMethod { get; set; } = string.Empty;
+    }
+
+    public sealed class VerifyPaymentRequest
+    {
+        [Required, StringLength(20)]
+        public string Status { get; set; } = string.Empty;
     }
 }

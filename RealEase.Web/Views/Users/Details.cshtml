@@ -11,6 +11,8 @@
     var roleLabel = normRole == UserRoles.Admin ? "Administrador" : normRole == UserRoles.Agent ? "Agente Inmobiliario" : "Cliente";
     var roleClass = normRole == UserRoles.Admin ? "re-role-admin" : normRole == UserRoles.Agent ? "re-role-agent" : "re-role-client";
     var roleIcon = normRole == UserRoles.Admin ? "bi-shield-lock-fill" : normRole == UserRoles.Agent ? "bi-briefcase-fill" : "bi-person-fill";
+    var emailConfirmed = ViewData["EmailConfirmed"] is not bool confirmed || confirmed;
+    var lastSignInAt = ViewData["LastSignInAt"] as DateTime?;
 }
 
 <section class="re-crud-section">
@@ -46,16 +48,22 @@
             </div>
 
             <div>
-                @if (Model.IsActive)
+                @if (!Model.IsActive)
                 {
-                    <span class="re-status-badge re-status-active">
-                        <span class="re-status-dot"></span> Cuenta Activa
+                    <span class="re-status-badge re-status-suspended">
+                        <span class="re-status-dot"></span> Cuenta Suspendida
+                    </span>
+                }
+                else if (!emailConfirmed)
+                {
+                    <span class="re-status-badge re-status-pending">
+                        <span class="re-status-dot"></span> Pendiente de Verificar
                     </span>
                 }
                 else
                 {
-                    <span class="re-status-badge re-status-inactive">
-                        <span class="re-status-dot"></span> Cuenta Inactiva
+                    <span class="re-status-badge re-status-active">
+                        <span class="re-status-dot"></span> Cuenta Activa
                     </span>
                 }
             </div>
@@ -97,6 +105,23 @@
             <div>
                 <span>Fecha de Registro</span>
                 <strong>@(Model.CreatedAt == default ? "—" : Model.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt"))</strong>
+            </div>
+            <div>
+                <span>Verificación de Correo</span>
+                <strong>
+                    @if (emailConfirmed)
+                    {
+                        <span class="text-success"><i class="bi bi-patch-check-fill me-1"></i>Correo confirmado</span>
+                    }
+                    else
+                    {
+                        <span class="text-warning-emphasis"><i class="bi bi-hourglass-split me-1"></i>Pendiente de confirmación</span>
+                    }
+                </strong>
+            </div>
+            <div>
+                <span>Último Acceso</span>
+                <strong>@(lastSignInAt.HasValue ? lastSignInAt.Value.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt") : "Sin inicios de sesión registrados")</strong>
             </div>
             <div class="detail-grid-wide">
                 <span>Identificador Único (Supabase Auth UUID)</span>

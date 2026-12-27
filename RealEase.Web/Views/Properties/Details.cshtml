@@ -1,5 +1,6 @@
 @using RealEase.Domain.Entities
 @using RealEase.Domain.Models
+@using System.Security.Claims
 @model Property
 
 @{
@@ -246,6 +247,19 @@
                                     @if (TempData["InquiryAgentPhone"] is string agentPhone && !string.IsNullOrWhiteSpace(agentPhone)) { <a href="tel:@agentPhone" class="text-decoration-none">@agentPhone</a> }
                                 </div>
                             }
+                            @if (User.Identity?.IsAuthenticated != true && TempData["InquiryLeadEmail"] is string leadEmail)
+                            {
+                                <div class="mt-2 pt-2 border-top">
+                                    <p class="mb-2">Para recibir tu contrato y pagar en línea, crea tu cuenta de cliente con este mismo correo:</p>
+                                    <a asp-controller="Account" asp-action="Register"
+                                       asp-route-email="@leadEmail"
+                                       asp-route-name="@TempData["InquiryLeadName"]"
+                                       asp-route-returnUrl="@Url.Action("Details", "Properties", new { id = Model.Id })"
+                                       class="btn btn-sm btn-success rounded-pill w-100 fw-semibold">
+                                        <i class="bi bi-person-plus me-1"></i> Crear mi cuenta de cliente
+                                    </a>
+                                </div>
+                            }
                         </div>
                     }
 
@@ -272,7 +286,7 @@
 
                             <div>
                                 <label class="form-label small fw-bold text-dark" for="inquiryName">Nombre completo</label>
-                                <input id="inquiryName" name="Name" class="form-control rounded-pill bg-light border" placeholder="Tu nombre" required maxlength="120" />
+                                <input id="inquiryName" name="Name" value="@(User.Identity?.IsAuthenticated == true ? User.Identity.Name : "")" class="form-control rounded-pill bg-light border" placeholder="Tu nombre" required maxlength="120" />
                             </div>
 
                             <div>
@@ -282,7 +296,7 @@
 
                             <div>
                                 <label class="form-label small fw-bold text-dark" for="inquiryEmail">Correo electrónico</label>
-                                <input id="inquiryEmail" name="Email" type="email" class="form-control rounded-pill bg-light border" placeholder="tucorreo@ejemplo.com" required maxlength="254" />
+                                <input id="inquiryEmail" name="Email" type="email" value="@(User.Identity?.IsAuthenticated == true ? User.FindFirstValue(ClaimTypes.Email) : "")" class="form-control rounded-pill bg-light border" placeholder="tucorreo@ejemplo.com" required maxlength="254" />
                             </div>
 
                             <input type="hidden" name="Location" value="@(string.IsNullOrWhiteSpace(Model.City) ? "Santo Domingo" : Model.City)" />

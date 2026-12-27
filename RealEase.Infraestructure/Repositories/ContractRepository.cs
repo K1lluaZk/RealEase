@@ -42,8 +42,25 @@ namespace RealEase.Infrastructure.Repositories
                 (contract.Status == null || contract.Status.ToLower() != "cancelled") &&
                 contract.StartDate < end && start < contract.EndDate);
 
+        public Task<bool> HasActiveContractAsync(long propertyId, long? excludeId) =>
+            _dbSet.AsNoTracking().AnyAsync(contract => contract.PropertyId == propertyId &&
+                (excludeId == null || contract.Id != excludeId) &&
+                (contract.Status == null || contract.Status.ToLower() != "cancelled"));
+
         public Task<bool> HasPaymentsAsync(long contractId) =>
             _context.Payments.AsNoTracking().AnyAsync(payment => payment.ContractId == contractId);
+
+        public async Task<Dictionary<long, Property>> GetPropertiesByIdsAsync(IEnumerable<long> propertyIds)
+        {
+            var ids = propertyIds.Where(id => id > 0).Distinct().ToList();
+            if (ids.Count == 0)
+                return new Dictionary<long, Property>();
+
+            var properties = await _context.Properties.AsNoTracking()
+                .Where(property => ids.Contains(property.Id))
+                .ToListAsync();
+            return properties.ToDictionary(property => property.Id);
+        }
 
         public Task<List<Contract>> GetByClientIdAsync(Guid clientId) =>
             _dbSet.AsNoTracking().Where(contract => contract.ClientId == clientId).ToListAsync();

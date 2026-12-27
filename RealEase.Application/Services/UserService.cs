@@ -4,21 +4,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using RealEase.Infrastructure.Core;         // <-- Corregido (Infraestructure con 'es')
-using RealEase.Infrastructure.Repositories;
+using RealEase.Application.Contracts.Persistence;
 using RealEase.Application.Dtos.User;
 using RealEase.Application.Dtos.Contract;
 using RealEase.Domain.Entities;
+using RealEase.Infrastructure.Interfaces;
 
 namespace RealEase.Application.Services
 {
     public class UserService
     {
         private readonly ILogger<UserService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly UserRepository _userRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IUserRepository _userRepository;
 
-        public UserService(UnitOfWork unitOfWork, UserRepository userRepository, ILogger<UserService> logger)
+        public UserService(IUnitOfWork unitOfWork, IUserRepository userRepository, ILogger<UserService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;
@@ -27,26 +27,8 @@ namespace RealEase.Application.Services
 
         public async Task<List<UserDto>> GetAllUsersAsync()
         {
-            var users = await _userRepository.GetAllAsync();
-
-            var userDtos = new List<UserDto>();
-            foreach (var user in users)
-            {
-                userDtos.Add(new UserDto
-                {
-                    Id = user.Id, // Ahora es Guid
-                    FirstName = user.FirstName,
-                    LastName = user.LastName,
-                    Email = user.Email,
-                    PhoneNumber = user.PhoneNumber,
-                    ServiceArea = user.ServiceArea,
-                    Role = user.Role,
-                    IsActive = user.IsActive,
-                    CreatedAt = user.CreatedAt
-                });
-            }
-
-            return userDtos;
+            var users = (await _userRepository.GetAllAsync()).ToList();
+            return await MapWithAuthStatusAsync(users);
         }
 
         public async Task<List<ContractClientDto>> GetActiveContractClientsAsync()
@@ -63,18 +45,7 @@ namespace RealEase.Application.Services
             var user = await _userRepository.GetByIdAsync(id);
             if (user == null) return null;
 
-            return new UserDto
-            {
-                Id = user.Id,
-                FirstName = user.FirstName,
-                LastName = user.LastName,
-                Email = user.Email,
-                PhoneNumber = user.PhoneNumber,
-                ServiceArea = user.ServiceArea,
-                Role = user.Role,
-                IsActive = user.IsActive,
-                CreatedAt = user.CreatedAt
-            };
+            return (await MapWithAuthStatusAsync([user]))[0];
         }
 
         public async Task<Guid> AddUserAsync(UserDto dto) // Retorna Guid
@@ -194,17 +165,47 @@ namespace RealEase.Application.Services
             }
 
             var users = await _userRepository.GetFilteredAsync(name, storageRoles, isActive);
-            return users.Select(u => new UserDto
+            return await MapWithAuthStatusAsync(users);
+        }
+
+        private async Task<List<UserDto>> MapWithAuthStatusAsync(IReadOnlyCollection<User> users)
+        {
+            if (users.Count == 0)
+                return [];
+
+            var authStatuses = await _userRepository.GetAuthStatusesAsync(users.Select(u => u.Id));
+
+            return users.Select(user =>
             {
-                Id = u.Id,
-                FirstName = u.FirstName,
-                LastName = u.LastName,
-                Email = u.Email,
-                PhoneNumber = u.PhoneNumber,
-                ServiceArea = u.ServiceArea,
-                Role = u.Role,
-                IsActive = u.IsActive,
-                CreatedAt = u.CreatedAt
+                var emailConfirmed = true;
+                DateTime? lastSignInAt = null;
+                if (authStatuses is not null)
+                {
+                    if (authStatuses.TryGetValue(user.Id, out var status))
+                    {
+                        emailConfirmed = status.EmailConfirmed;
+                        lastSignInAt = status.LastSignInAt;
+                    }
+                    else
+                    {
+                        emailConfirmed = false;
+                    }
+                }
+
+                return new UserDto
+                {
+                    Id = user.Id,
+                    FirstName = user.FirstName,
+                    LastName = user.LastName,
+                    Email = user.Email,
+                    PhoneNumber = user.PhoneNumber,
+                    ServiceArea = user.ServiceArea,
+                    Role = user.Role,
+                    IsActive = user.IsActive,
+                    EmailConfirmed = emailConfirmed,
+                    LastSignInAt = lastSignInAt,
+                    CreatedAt = user.CreatedAt
+                };
             }).ToList();
         }
     }

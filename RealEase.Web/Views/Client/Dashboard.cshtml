@@ -1,0 +1,268 @@
+@model RealEase.Web.ViewsModels.ClientDashboardViewModel
+@using RealEase.Domain.Models
+
+@{
+    ViewData["Title"] = "Mi Panel de Cliente";
+    string ContractStatusLabel(string? status) => ContractStatuses.Normalize(status) switch
+    {
+        ContractStatuses.Pending => "Pendiente",
+        ContractStatuses.Signed => "Firmado",
+        ContractStatuses.Active => "Activo",
+        ContractStatuses.Cancelled => "Cancelado",
+        _ => status ?? "Sin estado"
+    };
+    string ContractStatusBadge(string? status) => ContractStatuses.Normalize(status) switch
+    {
+        ContractStatuses.Active => "bg-success-subtle text-success",
+        ContractStatuses.Signed => "bg-primary-subtle text-primary",
+        ContractStatuses.Pending => "bg-warning-subtle text-warning-emphasis",
+        ContractStatuses.Cancelled => "bg-secondary-subtle text-secondary",
+        _ => "bg-light text-dark"
+    };
+    string PaymentStatusLabel(string? status) => PaymentStatuses.Normalize(status) switch
+    {
+        PaymentStatuses.Completed => "Confirmado",
+        PaymentStatuses.Pending => "En verificación",
+        PaymentStatuses.Failed => "Rechazado",
+        PaymentStatuses.Refunded => "Reembolsado",
+        _ => status ?? "Pendiente"
+    };
+}
+
+<div class="container-xl re-page-shell">
+    <div class="re-admin-header mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <span class="edit-page-icon"><i class="bi bi-house-heart-fill"></i></span>
+                <div>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1 fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">
+                        <i class="bi bi-person-fill me-1"></i> Portal del Cliente
+                    </span>
+                    <h1 class="h2 fw-extrabold text-dark mb-0">Hola, @Model.ClientName</h1>
+                    <p class="text-secondary small mb-0">Consulta tus contratos, realiza pagos y da seguimiento a tus visitas inmobiliarias.</p>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-controller="Home" asp-action="Rent" class="btn btn-light border rounded-pill px-3.5 fw-semibold">
+                    <i class="bi bi-key me-1"></i> Explorar alquileres
+                </a>
+                <a asp-controller="Home" asp-action="Buy" class="btn btn-realease px-4">
+                    <i class="bi bi-house me-1"></i> Ver propiedades en venta
+                </a>
+            </div>
+        </div>
+    </div>
+
+    @if (ViewData["ApiError"] is string apiError)
+    {
+        <div class="alert alert-warning rounded-4 shadow-sm mb-4">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@apiError
+        </div>
+    }
+
+    <!-- KPIs -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Mis Contratos</span>
+                    <h3 class="fw-extrabold text-dark mb-0">@Model.Contracts.Count</h3>
+                    <small class="text-muted">Acuerdos asociados</small>
+                </div>
+                <span class="re-kpi-icon bg-primary-subtle text-primary"><i class="bi bi-file-earmark-text-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Saldo por Pagar</span>
+                    <h3 class="fw-extrabold @(Model.TotalPendingBalance > 0 ? "text-warning-emphasis" : "text-success") mb-0">@Model.TotalPendingBalance.ToString("C0")</h3>
+                    <small class="text-muted">Contratos vigentes</small>
+                </div>
+                <span class="re-kpi-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-wallet2"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Pagos en Revisión</span>
+                    <h3 class="fw-extrabold text-dark mb-0">@Model.PendingPaymentsCount</h3>
+                    <small class="text-muted">Por confirmar por agente</small>
+                </div>
+                <span class="re-kpi-icon bg-info-subtle text-info-emphasis"><i class="bi bi-hourglass-split"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="re-kpi-card h-100 d-flex align-items-center justify-content-between gap-3">
+                <div>
+                    <span class="text-secondary small fw-semibold d-block mb-1">Visitas Agendadas</span>
+                    <h3 class="fw-extrabold text-success mb-0">@Model.Visits.Count</h3>
+                    <small class="text-muted">Recorridos de compra</small>
+                </div>
+                <span class="re-kpi-icon bg-success-subtle text-success"><i class="bi bi-calendar2-check-fill"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contracts Section -->
+    <div class="re-table-card mb-4">
+        <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center bg-white">
+            <div>
+                <h5 class="fw-bold text-dark mb-0">Mis Contratos</h5>
+                <small class="text-secondary">Abre cualquier contrato para ver el saldo y enviar tu pago.</small>
+            </div>
+            <a asp-controller="Contracts" asp-action="Index" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold">Ver todos</a>
+        </div>
+
+        @if (Model.Contracts.Count == 0)
+        {
+            <div class="p-5 text-center text-secondary">
+                <i class="bi bi-file-earmark-text display-5 text-muted d-block mb-2"></i>
+                <p class="mb-1 fw-semibold text-dark">Aún no tienes contratos emitidos</p>
+                <p class="small mb-3">Cuando un agente genere un contrato a tu cuenta aparecerá aquí para que puedas revisarlo y pagarlo.</p>
+                <a asp-controller="Home" asp-action="Rent" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold">Buscar inmuebles en alquiler</a>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table re-table mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-4">Contrato</th>
+                            <th>Tipo</th>
+                            <th>Propiedad</th>
+                            <th>Vigencia / Cierre</th>
+                            <th>Total</th>
+                            <th>Saldo Pendiente</th>
+                            <th>Estado</th>
+                            <th class="text-end pe-4">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var contract in Model.Contracts)
+                        {
+                            var balance = Model.Balances.GetValueOrDefault(contract.Id);
+                            var isSale = ContractTypes.Normalize(contract.ContractType) == ContractTypes.Sale;
+                            var isCancelled = ContractStatuses.Normalize(contract.Status) == ContractStatuses.Cancelled;
+                            var canPay = !isCancelled && balance is not null && balance.Outstanding > 0;
+                            <tr>
+                                <td class="ps-4 fw-bold text-dark">#@contract.Id</td>
+                                <td>
+                                    <span class="badge @(isSale ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success") rounded-pill px-2.5 py-1 fw-semibold">
+                                        @(isSale ? "Compraventa" : "Alquiler")
+                                    </span>
+                                </td>
+                                <td>
+                                    <a asp-controller="Properties" asp-action="Details" asp-route-id="@contract.PropertyId" class="text-decoration-none text-dark fw-semibold hover-success">
+                                        @(string.IsNullOrWhiteSpace(contract.PropertyTitle) ? $"Propiedad #{contract.PropertyId}" : contract.PropertyTitle)
+                                    </a>
+                                </td>
+                                <td class="small text-secondary text-nowrap">
+                                    @contract.StartDate.ToString("dd/MM/yyyy") – @contract.EndDate.ToString("dd/MM/yyyy")
+                                </td>
+                                <td class="fw-semibold text-dark">@contract.TotalAmount.ToString("C0")</td>
+                                <td class="fw-bold @(canPay ? "text-warning-emphasis" : "text-success")">
+                                    @((balance?.Outstanding ?? contract.TotalAmount).ToString("C0"))
+                                </td>
+                                <td>
+                                    <span class="badge @ContractStatusBadge(contract.Status) rounded-pill px-2.5 py-1 fw-semibold">
+                                        @ContractStatusLabel(contract.Status)
+                                    </span>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <a asp-controller="Contracts" asp-action="Details" asp-route-id="@contract.Id"
+                                       class="btn btn-sm @(canPay ? "btn-success" : "btn-light border") rounded-pill px-3 fw-semibold">
+                                        @if (canPay)
+                                        {
+                                            <i class="bi bi-credit-card me-1"></i><span>Ver y pagar</span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-eye me-1"></i><span>Ver detalle</span>
+                                        }
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="row g-4">
+        <!-- Recent Payments -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+                <div class="card-header bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold text-dark mb-0">Mis Pagos Recientes</h5>
+                    <a asp-controller="Payments" asp-action="Index" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold">Historial</a>
+                </div>
+                <div class="card-body p-3">
+                    @if (Model.Payments.Count == 0)
+                    {
+                        <p class="text-center text-secondary small py-4 mb-0">Todavía no has registrado pagos.</p>
+                    }
+                    else
+                    {
+                        <div class="list-group list-group-flush">
+                            @foreach (var payment in Model.Payments.Take(5))
+                            {
+                                var normPay = PaymentStatuses.Normalize(payment.Status);
+                                var badgeClass = normPay == PaymentStatuses.Completed
+                                    ? "bg-success-subtle text-success"
+                                    : normPay == PaymentStatuses.Failed
+                                        ? "bg-danger-subtle text-danger"
+                                        : "bg-warning-subtle text-warning-emphasis";
+                                <div class="list-group-item border-0 px-2 py-2.5 d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">
+                                            Pago #@payment.Id @(payment.ContractId.HasValue ? $"· Contrato #{payment.ContractId}" : "")
+                                        </div>
+                                        <small class="text-secondary">@payment.PaymentDate.ToLocalTime().ToString("dd/MM/yyyy") · @payment.PaymentMethod</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <div class="fw-bold text-dark small">@payment.Amount.ToString("C0")</div>
+                                        <span class="badge @badgeClass rounded-pill" style="font-size: 0.72rem;">@PaymentStatusLabel(payment.Status)</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Upcoming Visits -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+                <div class="card-header bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold text-dark mb-0">Mis Visitas</h5>
+                    <a asp-controller="Visits" asp-action="Index" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold">Ver agenda</a>
+                </div>
+                <div class="card-body p-3">
+                    @if (Model.Visits.Count == 0)
+                    {
+                        <p class="text-center text-secondary small py-4 mb-0">No tienes visitas agendadas aún.</p>
+                    }
+                    else
+                    {
+                        <div class="list-group list-group-flush">
+                            @foreach (var visit in Model.Visits.Take(5))
+                            {
+                                <div class="list-group-item border-0 px-2 py-2.5 d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Propiedad #@visit.PropertyId</div>
+                                        <small class="text-secondary"><i class="bi bi-calendar-event me-1"></i>@visit.VisitDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt")</small>
+                                    </div>
+                                    <span class="badge bg-light text-dark border rounded-pill">@(visit.Status ?? "Pendiente")</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

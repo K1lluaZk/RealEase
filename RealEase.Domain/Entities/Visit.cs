@@ -7,8 +7,8 @@ using System.ComponentModel.DataAnnotations.Schema;
 public class Visit
     {
         public long Id { get; set; }
-        public long PropertyId { get; set; }
-        public Guid UserId { get; set; } // ¡Agregado!
+        public long? PropertyId { get; set; }
+        public Guid? UserId { get; set; } // ¡Agregado!
         public DateTime VisitDate { get; set; }
         public string? Status { get; set; }
         public string? Notes { get; set; }

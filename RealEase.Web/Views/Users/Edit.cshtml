@@ -5,6 +5,8 @@
     ViewData["Title"] = "Editar Usuario";
     // La base guarda guest/host/administrator; se normaliza para preseleccionar el rol correcto.
     var currentRole = RealEase.Domain.Models.UserRoles.Normalize(Model.Role) ?? RealEase.Domain.Models.UserRoles.Client;
+    var emailConfirmed = ViewData["EmailConfirmed"] is not bool confirmed || confirmed;
+    var lastSignInAt = ViewData["LastSignInAt"] as DateTime?;
 }
 
 <section class="edit-page edit-page--user">
@@ -31,11 +33,31 @@
         @Html.AntiForgeryToken()
         <input type="hidden" asp-for="Id" />
 
-        <div class="form-surface-heading">
-            <span class="detail-icon"><i class="bi bi-person-vcard"></i></span>
-            <div>
-                <h2>Información del perfil</h2>
-                <p class="font-monospace small mb-0">UUID: @Model.Id</p>
+        <div class="form-surface-heading d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-3">
+                <span class="detail-icon"><i class="bi bi-person-vcard"></i></span>
+                <div>
+                    <h2>Información del perfil</h2>
+                    <p class="font-monospace small mb-0">UUID: @Model.Id</p>
+                </div>
+            </div>
+            <div class="text-end">
+                @if (!Model.IsActive)
+                {
+                    <span class="re-status-badge re-status-suspended"><span class="re-status-dot"></span> Cuenta suspendida</span>
+                }
+                else if (!emailConfirmed)
+                {
+                    <span class="re-status-badge re-status-pending"><span class="re-status-dot"></span> Pendiente de verificar correo</span>
+                }
+                else
+                {
+                    <span class="re-status-badge re-status-active"><span class="re-status-dot"></span> Activa y verificada</span>
+                }
+                @if (lastSignInAt.HasValue)
+                {
+                    <div class="text-muted small mt-1">Último acceso: @lastSignInAt.Value.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt")</div>
+                }
             </div>
         </div>
 
@@ -85,8 +107,16 @@
             <div class="col-12 mt-3">
                 <div class="edit-supplement d-flex align-items-center justify-content-between gap-3">
                     <div>
-                        <label for="isActiveInput" class="form-label mb-0 fw-bold text-dark">Cuenta activa y habilitada</label>
-                        <p class="edit-help mb-0">Si se desactiva, el usuario no podrá operar dentro de la plataforma.</p>
+                        <label for="isActiveInput" class="form-label mb-0 fw-bold text-dark">Cuenta habilitada en plataforma</label>
+                        <p class="edit-help mb-0">
+                            Si se desactiva, el usuario queda suspendido aunque haya confirmado su correo.
+                            @if (Model.IsActive && !emailConfirmed)
+                            {
+                                <span class="text-warning-emphasis fw-semibold d-block mt-1">
+                                    <i class="bi bi-exclamation-circle me-1"></i> Esta cuenta todavía no ha confirmado su correo electrónico en Supabase Auth.
+                                </span>
+                            }
+                        </p>
                     </div>
                     <div class="form-check form-switch m-0">
                         <input asp-for="IsActive" type="checkbox" class="form-check-input" role="switch" id="isActiveInput" style="width: 2.75rem; height: 1.45rem; cursor: pointer;" />
@@ -102,6 +132,38 @@
             </button>
         </div>
     </form>
+
+    <!-- Seguridad y contraseña -->
+    <div class="form-surface card border-0 mt-4" id="securityPasswordCard">
+        <div class="form-surface-heading">
+            <span class="detail-icon"><i class="bi bi-key-fill"></i></span>
+            <div>
+                <h2>Seguridad y contraseña</h2>
+                <p class="mb-0">Asigna una nueva contraseña directamente o envía un enlace de recuperación a <strong>@Model.Email</strong>.</p>
+            </div>
+        </div>
+
+        <div id="editPasswordFeedback" class="alert rounded-4 d-none mb-4" role="alert"></div>
+
+        <form id="editPasswordForm" class="row g-3" novalidate>
+            <div class="col-md-6">
+                <label for="editNewPasswordInput" class="form-label">Nueva contraseña</label>
+                <input type="password" id="editNewPasswordInput" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="Mínimo 6 caracteres" />
+            </div>
+            <div class="col-md-6">
+                <label for="editConfirmPasswordInput" class="form-label">Confirmar contraseña</label>
+                <input type="password" id="editConfirmPasswordInput" class="form-control" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="Repite la nueva contraseña" />
+            </div>
+            <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2">
+                <button type="button" id="editSendResetBtn" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold">
+                    <i class="bi bi-envelope-arrow-up me-1"></i> Enviar correo de recuperación
+                </button>
+                <button type="submit" id="editChangePasswordBtn" class="btn btn-realease">
+                    <i class="bi bi-shield-check me-1"></i> Actualizar contraseña
+                </button>
+            </div>
+        </form>
+    </div>
 </section>
 
 @section Scripts {
@@ -148,6 +210,90 @@
                     feedback.textContent = err.message;
                     submitBtn.disabled = false;
                     submitBtn.innerHTML = '<i class="bi bi-check2-circle"></i> Guardar cambios';
+                }
+            });
+
+            const pwdForm = document.getElementById('editPasswordForm');
+            const pwdFeedback = document.getElementById('editPasswordFeedback');
+            const pwdBtn = document.getElementById('editChangePasswordBtn');
+            const resetBtn = document.getElementById('editSendResetBtn');
+            const userId = document.getElementById('@Html.IdFor(m => m.Id)').value;
+
+            const showPwdMessage = (message, type) => {
+                pwdFeedback.className = `alert alert-${type} rounded-4 mb-4`;
+                pwdFeedback.textContent = message;
+            };
+
+            pwdForm?.addEventListener('submit', async e => {
+                e.preventDefault();
+                const newPassword = document.getElementById('editNewPasswordInput').value;
+                const confirmPassword = document.getElementById('editConfirmPasswordInput').value;
+
+                if (!newPassword || newPassword.length < 6) {
+                    showPwdMessage('La nueva contraseña debe tener al menos 6 caracteres.', 'danger');
+                    return;
+                }
+                if (newPassword !== confirmPassword) {
+                    showPwdMessage('Las contraseñas no coinciden.', 'danger');
+                    return;
+                }
+
+                pwdFeedback.classList.add('d-none');
+                pwdBtn.disabled = true;
+                pwdBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Actualizando...';
+
+                try {
+                    const token = form.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const response = await fetch('@Url.Action("ChangePasswordFromApi", "Users")', {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': token
+                        },
+                        body: JSON.stringify({ UserId: userId, NewPassword: newPassword })
+                    });
+
+                    if (!response.ok) {
+                        const errText = (await response.text())?.trim();
+                        throw new Error(errText || 'No se pudo actualizar la contraseña.');
+                    }
+
+                    document.getElementById('editNewPasswordInput').value = '';
+                    document.getElementById('editConfirmPasswordInput').value = '';
+                    showPwdMessage('La contraseña del usuario fue actualizada correctamente.', 'success');
+                } catch (err) {
+                    showPwdMessage(err.message || 'No se pudo actualizar la contraseña.', 'danger');
+                } finally {
+                    pwdBtn.disabled = false;
+                    pwdBtn.innerHTML = '<i class="bi bi-shield-check me-1"></i> Actualizar contraseña';
+                }
+            });
+
+            resetBtn?.addEventListener('click', async () => {
+                pwdFeedback.classList.add('d-none');
+                resetBtn.disabled = true;
+                resetBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Enviando...';
+
+                try {
+                    const token = form.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const response = await fetch('@Url.Action("SendPasswordResetFromApi", "Users")?id=' + encodeURIComponent(userId), {
+                        method: 'POST',
+                        headers: {
+                            'RequestVerificationToken': token
+                        }
+                    });
+
+                    if (!response.ok) {
+                        const errText = (await response.text())?.trim();
+                        throw new Error(errText || 'No se pudo enviar el correo de recuperación.');
+                    }
+
+                    showPwdMessage('Correo de recuperación enviado correctamente al usuario.', 'success');
+                } catch (err) {
+                    showPwdMessage(err.message || 'No se pudo enviar el correo de recuperación.', 'danger');
+                } finally {
+                    resetBtn.disabled = false;
+                    resetBtn.innerHTML = '<i class="bi bi-envelope-arrow-up me-1"></i> Enviar correo de recuperación';
                 }
             });
         })();

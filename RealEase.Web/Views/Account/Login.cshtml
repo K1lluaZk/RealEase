@@ -13,6 +13,13 @@
             <p>Accede a tu espacio para gestionar propiedades, visitas y contratos.</p>
         </div>
 
+        @if (TempData["RegisterSuccess"] is string registerSuccess)
+        {
+            <div class="alert alert-success rounded-3 py-2 small mb-3" role="alert">
+                <i class="bi bi-check-circle-fill me-1"></i> @registerSuccess
+            </div>
+        }
+
         <form asp-action="Login" method="post" class="d-grid gap-3">
             <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 py-2 small mb-0" role="alert"></div>
             <input asp-for="ReturnUrl" type="hidden" />
@@ -41,6 +48,11 @@
             <button type="submit" class="btn btn-realease py-2.5 mt-2 w-100">
                 <i class="bi bi-box-arrow-in-right"></i> Entrar a mi cuenta
             </button>
+
+            <p class="text-center text-secondary small mb-0 pt-2 border-top">
+                ¿Eres cliente nuevo?
+                <a asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl" class="text-success fw-semibold text-decoration-none">Crear cuenta gratis</a>
+            </p>
         </form>
     </div>
 </section>

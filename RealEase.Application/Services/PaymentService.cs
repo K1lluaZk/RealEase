@@ -5,8 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using RealEase.Application.Dtos.Payment;
 using RealEase.Domain.Entities;
-using RealEase.Infrastructure.Core;
-using RealEase.Infrastructure.Repositories;
+using RealEase.Infrastructure.Interfaces;
 using RealEase.Domain.Models;
 using RealEase.Application.Dtos.Contract;
 
@@ -15,11 +14,11 @@ namespace RealEase.Application.Services
     public class PaymentService
     {
         private readonly ILogger<PaymentService> _logger;
-        private readonly UnitOfWork _unitOfWork;
-        private readonly PaymentRepository _paymentRepository;
-        private readonly ContractRepository _contractRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IPaymentRepository _paymentRepository;
+        private readonly IContractRepository _contractRepository;
 
-        public PaymentService(UnitOfWork unitOfWork, PaymentRepository paymentRepository, ContractRepository contractRepository, ILogger<PaymentService> logger)
+        public PaymentService(IUnitOfWork unitOfWork, IPaymentRepository paymentRepository, IContractRepository contractRepository, ILogger<PaymentService> logger)
         {
             _logger = logger;
             _unitOfWork = unitOfWork;
@@ -30,23 +29,7 @@ namespace RealEase.Application.Services
         public async Task<List<PaymentDto>> GetAllPaymentsAsync(string? filter = null)
         {
             var payments = await _paymentRepository.GetAllAsync();
-
-            var paymentDtos = new List<PaymentDto>();
-            foreach (var payment in payments)
-            {
-                paymentDtos.Add(new PaymentDto
-                {
-                    Id = payment.Id,
-                    ContractId = payment.ContractId,
-                    TenantId = payment.TenantId,
-                    PaymentDate = payment.PaymentDate,
-                    Amount = payment.Amount,
-                    PaymentMethod = payment.PaymentMethod,
-                    Status = payment.Status ?? string.Empty
-                });
-            }
-
-            return paymentDtos;
+            return payments.Select(ToDto).ToList();
         }
 
         public async Task<List<PaymentDto>> GetPaymentsForClientAsync(Guid tenantId) =>
@@ -168,6 +151,59 @@ namespace RealEase.Application.Services
             }
         }
 
+        public async Task<bool> VerifyPaymentAsync(long paymentId, string targetStatus)
+        {
+            var normalized = PaymentStatuses.Normalize(targetStatus);
+            if (normalized is not (PaymentStatuses.Completed or PaymentStatuses.Failed))
+                throw new BusinessRuleException("Solo se puede confirmar (completed) o rechazar (failed) un pago.");
+
+            try
+            {
+                await _unitOfWork.BeginTransactionAsync();
+
+                var payment = await _paymentRepository.GetForUpdateAsync(paymentId);
+                if (payment is null)
+                {
+                    await _unitOfWork.RollbackTransactionAsync();
+                    return false;
+                }
+
+                if (PaymentStatuses.Normalize(payment.Status) != PaymentStatuses.Pending)
+                    throw new BusinessRuleException("Solo se pueden verificar pagos en estado pendiente.", true);
+
+                if (normalized == PaymentStatuses.Completed && payment.ContractId.HasValue)
+                {
+                    var contract = await _contractRepository.GetForUpdateAsync(payment.ContractId.Value);
+                    if (contract is null)
+                        throw new BusinessRuleException("El contrato asociado ya no existe.");
+                    if (ContractStatuses.Normalize(contract.Status) == ContractStatuses.Cancelled)
+                        throw new BusinessRuleException("No se puede confirmar un pago de un contrato cancelado.", true);
+
+                    var paid = await _paymentRepository.GetCompletedTotalAsync(contract.Id, payment.Id);
+                    if (payment.Amount > contract.TotalAmount - paid)
+                        throw new BusinessRuleException("El pago supera el saldo pendiente del contrato.", true);
+                }
+
+                payment.Status = normalized;
+                _paymentRepository.Update(payment);
+
+                await _unitOfWork.CompleteAsync();
+                await _unitOfWork.CommitTransactionAsync();
+                return true;
+            }
+            catch (BusinessRuleException)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Error en PaymentService.VerifyPaymentAsync.");
+                await _unitOfWork.RollbackTransactionAsync();
+                return false;
+            }
+        }
+
         public async Task<bool> DeletePaymentAsync(long id)
         {
             try
@@ -206,24 +242,14 @@ namespace RealEase.Application.Services
         public async Task<List<PaymentDto>> GetFilteredPaymentsAsync(DateTime? paymentdate, long? contractid, Guid? clientid)
         {
             var payments = await _paymentRepository.GetFilteredPaymentsAsync(paymentdate, contractid, clientid);
-
-            return payments.Select(u => new PaymentDto
-            {
-                Id = u.Id,
-                ContractId = u.ContractId,
-                TenantId = u.TenantId,
-                PaymentDate = u.PaymentDate,
-                Amount = u.Amount,
-                PaymentMethod = u.PaymentMethod,
-                Status = u.Status ?? string.Empty
-            }).ToList();
+            return payments.Select(ToDto).ToList();
         }
 
         private static PaymentDto ToDto(Payment payment) => new()
         {
             Id = payment.Id,
             ContractId = payment.ContractId,
-            TenantId = payment.TenantId,
+            TenantId = payment.TenantId ?? Guid.Empty,
             PaymentDate = payment.PaymentDate,
             Amount = payment.Amount,
             PaymentMethod = payment.PaymentMethod,
@@ -240,7 +266,7 @@ namespace RealEase.Application.Services
                 PaymentStatuses.Normalize(dto.Status) != PaymentStatuses.Refunded)
                 throw new BusinessRuleException("No se pueden registrar pagos para un contrato cancelado.", true);
 
-            if (PaymentStatuses.Normalize(dto.Status) == PaymentStatuses.Completed)
+            if (PaymentStatuses.Normalize(dto.Status) is PaymentStatuses.Completed or PaymentStatuses.Pending)
             {
                 var paid = await _paymentRepository.GetCompletedTotalAsync(contract.Id, excludeId);
                 if (dto.Amount > contract.TotalAmount - paid)

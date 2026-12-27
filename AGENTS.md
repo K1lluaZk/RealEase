@@ -36,9 +36,9 @@ dotnet list RealEase.sln package --vulnerable --include-transitive
 
 ## Reglas que siempre aplican
 - **No romper lo que ya funciona:** cambios mínimos y localizados; verificar modelos Razor (`@model`) y flujos de API antes de editar vistas.
-- **Capa Web vía API:** los controladores MVC deben consumir `RealEase.API` a través de `RealEaseApiClient` y nunca consultar `RealEaseDbContext` directamente (solo `Program.cs` lo usa para revalidación periódica de sesión).
+- **Capa Web vía API:** `RealEase.Web` consume `RealEase.API` exclusivamente a través de `RealEaseApiClient` (incluyendo validación de sesión con `GET /api/Auth/me`) y **nunca** referencia `RealEase.Persistence` ni `RealEaseDbContext`.
 - **Seguridad:**
-  - Nunca commitear `ConnectionStrings__DefaultConnection`, `Supabase__Url` ni `Supabase__Key` en `appsettings*.json`; usar User Secrets o variables de entorno.
+  - Nunca commitear `ConnectionStrings__DefaultConnection`, `Supabase__Url`, `Supabase__Key` ni `Supabase__ServiceRoleKey` en `appsettings*.json`; usar User Secrets o variables de entorno. (`Supabase:ServiceRoleKey` es opcional y habilita el cambio directo de contraseñas desde el panel Admin.)
   - Validar `Url.IsLocalUrl` en cualquier redirección (`returnUrl`) y usar `textContent` (no `.innerHTML`) al renderizar errores o datos dinámicos en vistas.
   - Mantener `AntiForgeryToken` en formularios POST/PUT/DELETE y rate limiting en endpoints `[AllowAnonymous]`.
 - **Tests obligatorios:** toda regla nueva o corrección lleva test en `RealEase.Tests`; correr `build` (0 errores, 0 warnings) + `dotnet format analyzers` + `dotnet test` antes de cerrar.
@@ -46,5 +46,5 @@ dotnet list RealEase.sln package --vulnerable --include-transitive
 
 ## Particularidades de este proyecto
 - Para usar RealEase como plantilla de Arquitectura Limpia .NET en proyectos nuevos, consultar únicamente el commit histórico `98ba728`, no el estado actual.
-- La conexión a Supabase en desarrollo usa `Database:PortOverride` (puerto `6543`, pooler) y `Database:DisableClientPooling`; ver `RealEase.API/appsettings.Development.example.json` y `RealEase.Web/appsettings.Development.example.json`.
-- Deuda técnica conocida pendiente: migrar DI de clases concretas a interfaces en `RealEase.API/Program.cs` para facilitar mocks en `Application`, y desacoplar la validación de cookie en `RealEase.Web/Program.cs` de `RealEaseDbContext`.
+- La conexión a Supabase en desarrollo (solo necesaria en `RealEase.API`) usa `Database:PortOverride` (puerto `6543`, pooler) y `Database:DisableClientPooling`; ver `RealEase.API/appsettings.Development.example.json`.
+- `SupabaseBearerHandler` cachea tokens validados durante 30 s por hash SHA-256 (`ITokenValidationCache`) e invalida por `userId` al editar o eliminar usuarios en `UsersController`.

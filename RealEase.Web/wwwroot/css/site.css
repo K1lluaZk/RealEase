@@ -659,6 +659,26 @@ body.re-body .container-xl,
     background-color: #94a3b8;
 }
 
+.re-status-pending {
+    background-color: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.re-status-pending .re-status-dot {
+    background-color: #f59e0b;
+}
+
+.re-status-suspended {
+    background-color: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.re-status-suspended .re-status-dot {
+    background-color: #ef4444;
+}
+
 .re-action-btn {
     width: 34px;
     height: 34px;

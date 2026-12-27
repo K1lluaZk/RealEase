@@ -1,9 +1,10 @@
 ﻿using Microsoft.EntityFrameworkCore.Storage;
+using RealEase.Infrastructure.Interfaces;
 using RealEase.Persistence.Context;
 
 namespace RealEase.Infrastructure.Core
 {
-    public class UnitOfWork : IDisposable
+    public class UnitOfWork : IUnitOfWork
     {
         private readonly RealEaseDbContext _context;
         private IDbContextTransaction? _transaction;

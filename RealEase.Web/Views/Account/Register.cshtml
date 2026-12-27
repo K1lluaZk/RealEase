@@ -1,0 +1,75 @@
+@model RealEase.Web.Models.RegisterViewModel
+
+@{
+    ViewData["Title"] = "Crear cuenta de cliente";
+}
+
+<section class="account-page">
+    <div class="account-card card border-0" style="max-width: 540px;">
+        <div class="account-heading">
+            <span class="edit-page-icon"><i class="bi bi-person-plus-fill"></i></span>
+            <span class="eyebrow">Cuenta de Cliente</span>
+            <h1>Crea tu cuenta</h1>
+            <p>Regístrate para agendar visitas, revisar tus contratos y pagar de forma segura.</p>
+        </div>
+
+        <form asp-action="Register" method="post" class="d-grid gap-3">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 py-2 small mb-0" role="alert"></div>
+            <input asp-for="ReturnUrl" type="hidden" />
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="FirstName" class="form-label fw-semibold small text-dark">Nombres</label>
+                    <input asp-for="FirstName" class="form-control" placeholder="Ej. María" autocomplete="given-name" required />
+                    <span asp-validation-for="FirstName" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="LastName" class="form-label fw-semibold small text-dark">Apellidos</label>
+                    <input asp-for="LastName" class="form-control" placeholder="Ej. López" autocomplete="family-name" required />
+                    <span asp-validation-for="LastName" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <div>
+                <label asp-for="Email" class="form-label fw-semibold small text-dark">Correo electrónico</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-envelope text-success"></i></span>
+                    <input asp-for="Email" class="form-control border-start-0 ps-1" placeholder="tucorreo@ejemplo.com" autocomplete="email" required />
+                </div>
+                <span asp-validation-for="Email" class="text-danger small"></span>
+            </div>
+
+            <div>
+                <label asp-for="PhoneNumber" class="form-label fw-semibold small text-dark">Teléfono / WhatsApp <span class="text-secondary fw-normal">(opcional)</span></label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-telephone text-success"></i></span>
+                    <input asp-for="PhoneNumber" class="form-control border-start-0 ps-1" placeholder="(809) 555-0199" autocomplete="tel" />
+                </div>
+                <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="Password" class="form-label fw-semibold small text-dark">Contraseña</label>
+                    <input asp-for="Password" class="form-control" placeholder="Mínimo 6 caracteres" autocomplete="new-password" required />
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="ConfirmPassword" class="form-label fw-semibold small text-dark">Confirmar contraseña</label>
+                    <input asp-for="ConfirmPassword" class="form-control" placeholder="Repite tu contraseña" autocomplete="new-password" required />
+                    <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-realease py-2.5 mt-2 w-100">
+                <i class="bi bi-check2-circle"></i> Crear mi cuenta
+            </button>
+
+            <p class="text-center text-secondary small mb-0 pt-2 border-top">
+                ¿Ya tienes una cuenta?
+                <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl" class="text-success fw-semibold text-decoration-none">Inicia sesión aquí</a>
+            </p>
+        </form>
+    </div>
+</section>

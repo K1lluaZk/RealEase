@@ -26,6 +26,8 @@ namespace RealEase.Application.Dtos.User
         public string Role { get; set; } = string.Empty;
 
         public bool IsActive { get; set; }
+        public bool EmailConfirmed { get; set; } = true;
+        public DateTime? LastSignInAt { get; set; }
         public DateTime CreatedAt { get; set; }
     }
 }
