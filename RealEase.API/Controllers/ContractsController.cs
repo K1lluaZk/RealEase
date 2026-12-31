@@ -335,6 +335,32 @@ namespace RealEase.WebAPI.Controllers
             return NoContent();
         }
 
+        [HttpPost("{id:long}/cancel")]
+        [Authorize(Roles = UserRoles.Client)]
+        public async Task<IActionResult> CancelByClient(long id)
+        {
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var clientId))
+                return Forbid();
+
+            var contract = await _contractService.GetContractByIdAsync(id);
+            if (contract is null)
+                return NotFound("Contrato no encontrado.");
+            if (contract.ClientId != clientId)
+                return Forbid();
+
+            var balance = await _paymentService.GetContractBalanceAsync(id);
+            if (balance is not null && balance.Paid > 0)
+                return Conflict("No puedes cancelar una reserva con pagos confirmados. Contacta a tu agente.");
+
+            bool cancelled;
+            try { cancelled = await _contractService.CancelContractByClientAsync(id, clientId); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
+            if (!cancelled)
+                return NotFound("Contrato no encontrado.");
+
+            return NoContent();
+        }
+
         [HttpDelete("{id:long}")]
         [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> Delete(long id)

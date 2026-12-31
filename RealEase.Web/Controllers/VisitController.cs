@@ -75,6 +75,35 @@ namespace RealEase.Web.Controllers
         [Authorize(Roles = UserRoles.Client)]
         [HttpPost]
         [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Cancel(long id, CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+                return RedirectToAction(nameof(Index));
+
+            try
+            {
+                await _api.CancelVisitAsync(id, cancellationToken);
+                TempData["Success"] = "Visita cancelada correctamente.";
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo cancelar la visita {VisitId}.", id);
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo cancelar la visita."
+                    : exception.Message;
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "La cancelación de la visita {VisitId} excedió el tiempo de espera.", id);
+                TempData["Error"] = "El servicio tardó demasiado. Inténtalo nuevamente.";
+            }
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        [Authorize(Roles = UserRoles.Client)]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateFromApi([FromBody] VisitDto dto, CancellationToken cancellationToken)
         {
             try

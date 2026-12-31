@@ -91,11 +91,20 @@
                                 }
                             </div>
 
-                            <div class="pt-3 border-top mt-3 d-flex justify-content-between align-items-center">
+                            <div class="pt-3 border-top mt-3 d-flex justify-content-between align-items-center gap-2">
                                 <a asp-controller="Properties" asp-action="Details" asp-route-id="@visit.PropertyId" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold">
                                     Ver propiedad
                                 </a>
-                                @if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
+                                @if (User.IsInRole(UserRoles.Client) && (isPending || string.Equals(visit.Status, VisitStatuses.Confirmed, StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    <form asp-action="Cancel" asp-route-id="@visit.Id" method="post" class="d-inline" onsubmit="return confirm('¿Cancelar esta visita?');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
+                                            Cancelar
+                                        </button>
+                                    </form>
+                                }
+                                else if (User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Agent))
                                 {
                                     <a asp-action="Edit" asp-route-id="@visit.Id" class="btn btn-sm btn-outline-secondary rounded-pill px-2">
                                         Gestionar

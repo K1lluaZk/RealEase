@@ -164,6 +164,31 @@ namespace RealEase.WebAPI.Controllers
             return NoContent();
         }
 
+        [HttpPost("{id:long}/cancel")]
+        [Authorize(Roles = UserRoles.Client)]
+        public async Task<IActionResult> CancelByClient(long id)
+        {
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var clientId))
+                return Forbid();
+
+            var visit = await _visitService.GetVisitByIdAsync(id);
+            if (visit is null)
+                return NotFound("Visita no encontrada.");
+            if (visit.UserId != clientId)
+                return Forbid();
+
+            bool cancelled;
+            try { cancelled = await _visitService.CancelVisitByClientAsync(id, clientId); }
+            catch (BusinessRuleException exception)
+            {
+                return StatusCode(exception.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, exception.Message);
+            }
+            if (!cancelled)
+                return NotFound("Visita no encontrada.");
+
+            return NoContent();
+        }
+
         [HttpDelete("{id:long}")]
         [Authorize(Roles = UserRoles.Admin)]
         public async Task<IActionResult> Delete(long id)

@@ -74,6 +74,12 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     public Task VerifyPaymentAsync(long paymentId, string status, CancellationToken cancellationToken = default) =>
         PutAsync($"api/Payments/{paymentId}/verify", new { Status = status }, cancellationToken);
 
+    public Task CancelContractAsync(long contractId, CancellationToken cancellationToken = default) =>
+        PostAsync($"api/Contracts/{contractId}/cancel", new { }, cancellationToken);
+
+    public Task CancelVisitAsync(long visitId, CancellationToken cancellationToken = default) =>
+        PostAsync($"api/Visits/{visitId}/cancel", new { }, cancellationToken);
+
     public Task ChangeUserPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken = default) =>
         PutAsync($"api/Users/{userId}/password", new { NewPassword = newPassword }, cancellationToken);
 

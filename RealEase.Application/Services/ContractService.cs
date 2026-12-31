@@ -188,6 +188,41 @@ namespace RealEase.Application.Services
             }
         }
 
+        public async Task<bool> CancelContractByClientAsync(long id, Guid clientId)
+        {
+            try
+            {
+                await _unitOfWork.BeginTransactionAsync();
+
+                var contract = await _contractRepository.GetForUpdateAsync(id);
+                if (contract is null || contract.ClientId != clientId)
+                {
+                    await _unitOfWork.RollbackTransactionAsync();
+                    return false;
+                }
+
+                if (ContractStatuses.Normalize(contract.Status) != ContractStatuses.Pending)
+                    throw new BusinessRuleException("Solo puedes cancelar contratos o reservas en estado pendiente.", true);
+
+                contract.Status = ContractStatuses.Cancelled;
+                await _contractRepository.UpdateAsync(contract);
+                await _unitOfWork.CompleteAsync();
+                await _unitOfWork.CommitTransactionAsync();
+                return true;
+            }
+            catch (BusinessRuleException)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Error en ContractService.CancelContractByClientAsync.");
+                await _unitOfWork.RollbackTransactionAsync();
+                return false;
+            }
+        }
+
         public async Task<bool> DeleteContractAsync(long id)
         {
             try

@@ -244,6 +244,35 @@ namespace RealEase.Web.Controllers
             }
         }
 
+        [Authorize(Roles = UserRoles.Client)]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Cancel(long id, CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+                return RedirectToAction(nameof(Index));
+
+            try
+            {
+                await _api.CancelContractAsync(id, cancellationToken);
+                TempData["Success"] = "Reserva/contrato cancelado correctamente. Las fechas quedaron libres.";
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo cancelar el contrato {ContractId}.", id);
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo cancelar la reserva."
+                    : exception.Message;
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "La cancelación del contrato {ContractId} excedió el tiempo de espera.", id);
+                TempData["Error"] = "El servicio tardó demasiado. Inténtalo nuevamente.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
         [HttpGet]
         public async Task<IActionResult> Create(Guid? clientId = null, long? propertyId = null, CancellationToken cancellationToken = default)

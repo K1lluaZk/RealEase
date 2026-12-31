@@ -125,6 +125,113 @@ public sealed class VisitsSoldAndInstantRentTests
         Assert.Equal(PropertyStatuses.Available, repo.Properties[30].Status);
     }
 
+    [Fact]
+    public async Task ContractService_CancelByClient_CancelsPendingOwnContract()
+    {
+        var clientId = Guid.NewGuid();
+        var repo = new FakeContractRepo();
+        repo.Contracts.Add(new Contract
+        {
+            Id = 5,
+            PropertyId = 1,
+            ClientId = clientId,
+            StartDate = DateTime.UtcNow.AddDays(3),
+            EndDate = DateTime.UtcNow.AddDays(5),
+            TotalAmount = 200,
+            Status = ContractStatuses.Pending
+        });
+
+        var service = new ContractService(new FakeUoW(), repo, NullLogger<ContractService>.Instance);
+        var result = await service.CancelContractByClientAsync(5, clientId);
+
+        Assert.True(result);
+        Assert.Equal(ContractStatuses.Cancelled, repo.Contracts[0].Status);
+    }
+
+    [Fact]
+    public async Task ContractService_CancelByClient_RejectsNonPendingContract()
+    {
+        var clientId = Guid.NewGuid();
+        var repo = new FakeContractRepo();
+        repo.Contracts.Add(new Contract
+        {
+            Id = 6,
+            PropertyId = 1,
+            ClientId = clientId,
+            StartDate = DateTime.UtcNow.AddDays(3),
+            EndDate = DateTime.UtcNow.AddDays(5),
+            TotalAmount = 200,
+            Status = ContractStatuses.Active
+        });
+
+        var service = new ContractService(new FakeUoW(), repo, NullLogger<ContractService>.Instance);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.CancelContractByClientAsync(6, clientId));
+    }
+
+    [Fact]
+    public async Task VisitService_CancelByClient_CancelsConfirmedOwnVisit()
+    {
+        var clientId = Guid.NewGuid();
+        var visitRepo = new FakeVisitRepo
+        {
+            StoredVisit = new Visit
+            {
+                Id = 7,
+                PropertyId = 1,
+                UserId = clientId,
+                VisitDate = DateTime.UtcNow.AddDays(2),
+                Status = VisitStatuses.Confirmed
+            }
+        };
+
+        var service = new VisitService(new FakeUoW(), visitRepo, NullLogger<VisitService>.Instance);
+        var result = await service.CancelVisitByClientAsync(7, clientId);
+
+        Assert.True(result);
+        Assert.Equal(VisitStatuses.Cancelled, visitRepo.StoredVisit!.Status);
+    }
+
+    [Fact]
+    public async Task VisitService_CancelByClient_RejectsCompletedVisit()
+    {
+        var clientId = Guid.NewGuid();
+        var visitRepo = new FakeVisitRepo
+        {
+            StoredVisit = new Visit
+            {
+                Id = 8,
+                PropertyId = 1,
+                UserId = clientId,
+                VisitDate = DateTime.UtcNow.AddDays(-1),
+                Status = VisitStatuses.Completed
+            }
+        };
+
+        var service = new VisitService(new FakeUoW(), visitRepo, NullLogger<VisitService>.Instance);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.CancelVisitByClientAsync(8, clientId));
+    }
+
+    private sealed class FakeVisitRepo : IVisitRepository
+    {
+        public Visit? StoredVisit { get; set; }
+        public Task<IEnumerable<Visit>> GetAllAsync() => Task.FromResult<IEnumerable<Visit>>(StoredVisit is null ? [] : [StoredVisit]);
+        public Task AddAsync(Visit entity) { StoredVisit = entity; return Task.CompletedTask; }
+        public void Update(Visit entity) { StoredVisit = entity; }
+        public void Remove(Visit entity) { StoredVisit = null; }
+        public Task<IEnumerable<Visit>> FindAsync(Expression<Func<Visit, bool>> predicate) => Task.FromResult<IEnumerable<Visit>>([]);
+        public Task<Visit?> GetByIdAsync(long id) => Task.FromResult(StoredVisit);
+        public Task<Visit?> GetSnapshotAsync(long id) => Task.FromResult(StoredVisit);
+        public Task<Visit?> GetForUpdateAsync(long id) => Task.FromResult(StoredVisit);
+        public Task<List<Visit>> GetByUserIdAsync(Guid userId) => Task.FromResult(new List<Visit>());
+        public Task LockScheduleAsync(long propertyId) => Task.CompletedTask;
+        public Task<List<Visit>> GetByPropertyOwnerIdAsync(Guid ownerId) => Task.FromResult(new List<Visit>());
+        public Task<bool> HasConflictAsync(long propertyId, DateTime visitDate, TimeSpan window, long? excludeVisitId = null) => Task.FromResult(false);
+        public Task<Visit> CreateAsync(Visit visit) => Task.FromResult(visit);
+        public Task<Visit> UpdateAsync(Visit visit) => Task.FromResult(visit);
+        public Task<bool> DeleteAsync(long id) => Task.FromResult(true);
+        public Task<List<Visit>> GetFilteredVisitsAsync(DateTime? visitdate, long? propertyid, Guid? clientid, string? status) => Task.FromResult(new List<Visit>());
+    }
+
     private sealed class FakeUoW : IUnitOfWork
     {
         public Task BeginTransactionAsync() => Task.CompletedTask;

@@ -151,6 +151,44 @@ namespace RealEase.Application.Services
             }
         }
 
+        public async Task<bool> CancelVisitByClientAsync(long id, Guid clientId)
+        {
+            try
+            {
+                await _unitOfWork.BeginTransactionAsync();
+
+                var visit = await _visitRepository.GetForUpdateAsync(id);
+                if (visit is null || visit.UserId != clientId)
+                {
+                    await _unitOfWork.RollbackTransactionAsync();
+                    return false;
+                }
+
+                var currentStatus = VisitStatuses.Normalize(visit.Status);
+                if (currentStatus is not (VisitStatuses.Pending or VisitStatuses.Confirmed))
+                    throw new BusinessRuleException("Solo puedes cancelar visitas pendientes o confirmadas.", true);
+
+                visit.Status = VisitStatuses.Cancelled;
+                visit.UpdatedAt = DateTime.UtcNow;
+                _visitRepository.Update(visit);
+
+                await _unitOfWork.CompleteAsync();
+                await _unitOfWork.CommitTransactionAsync();
+                return true;
+            }
+            catch (BusinessRuleException)
+            {
+                await _unitOfWork.RollbackTransactionAsync();
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Error en VisitService.CancelVisitByClientAsync.");
+                await _unitOfWork.RollbackTransactionAsync();
+                return false;
+            }
+        }
+
         public async Task<bool> DeleteVisitAsync(long id)
         {
             try
