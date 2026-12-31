@@ -76,18 +76,30 @@ document.querySelectorAll(".btn").forEach(btn => {
         if (!propertyId) return;
 
         const currentlyFav = btn.classList.contains('active');
+        const token = getAntiForgeryToken();
+        const formData = new FormData();
+        formData.append('propertyId', String(propertyId));
+        formData.append('isFavorite', String(currentlyFav));
+        if (token) formData.append('__RequestVerificationToken', token);
+
         btn.disabled = true;
         try {
             const response = await fetch(`/Favorites/Toggle?propertyId=${propertyId}&isFavorite=${currentlyFav}`, {
                 method: 'POST',
-                headers: {
-                    'RequestVerificationToken': getAntiForgeryToken()
-                }
+                headers: token ? { 'RequestVerificationToken': token } : {},
+                body: formData
             });
             if (response.ok) {
                 const data = await response.json();
                 setFavUi(btn, Boolean(data.isFavorite));
+            } else {
+                const msg = (await response.text()) || `HTTP ${response.status}`;
+                console.error('Error al guardar favorito:', msg);
+                alert(`No se pudo guardar el favorito: ${msg}`);
             }
+        } catch (err) {
+            console.error('Error de red al guardar favorito:', err);
+            alert('Error de conexión al guardar el favorito.');
         } finally {
             btn.disabled = false;
         }

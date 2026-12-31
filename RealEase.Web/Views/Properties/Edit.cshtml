@@ -28,8 +28,18 @@
                 <span asp-validation-for="Title" class="text-danger small"></span>
             </div>
             <div class="col-12">
-                <label asp-for="ImageUrl" class="form-label">Enlace de la imagen (URL)</label>
-                <input asp-for="ImageUrl" type="url" class="form-control" id="imageUrlInput" value="@Model.ImageUrl" placeholder="https://..." />
+                <label asp-for="ImageUrl" class="form-label">Imagen principal de la propiedad</label>
+                <div class="input-group mb-2">
+                    <input asp-for="ImageUrl" type="url" class="form-control" id="imageUrlInput" value="@Model.ImageUrl" placeholder="https://... o sube un archivo" />
+                    <label class="btn btn-outline-success fw-semibold mb-0 d-inline-flex align-items-center gap-1" for="imageFileInput">
+                        <i class="bi bi-cloud-arrow-up"></i> Subir imagen
+                    </label>
+                    <input type="file" id="imageFileInput" accept="image/jpeg,image/png,image/webp" class="d-none" />
+                </div>
+                <div id="uploadImageStatus" class="small text-secondary mb-2 d-none"></div>
+                <div id="imagePreviewWrap" class="@(string.IsNullOrWhiteSpace(Model.ImageUrl) ? "d-none" : "")">
+                    <img id="imagePreview" src="@Model.ImageUrl" alt="Vista previa" class="rounded-3 border object-fit-cover" style="max-height: 160px; max-width: 280px;" />
+                </div>
                 <span asp-validation-for="ImageUrl" class="text-danger small"></span>
             </div>
             <div class="col-12">
@@ -161,5 +171,52 @@
             $('#nightlyPriceField').toggleClass('d-none', isSale);
             $('#salePriceField').toggleClass('d-none', !isSale);
         }).trigger('change');
+
+        (() => {
+            const imageUrlInput = document.getElementById('imageUrlInput');
+            const imageFileInput = document.getElementById('imageFileInput');
+            const uploadStatus = document.getElementById('uploadImageStatus');
+            const previewWrap = document.getElementById('imagePreviewWrap');
+            const previewImg = document.getElementById('imagePreview');
+
+            const syncPreview = (url) => {
+                if (url) {
+                    previewImg.src = url;
+                    previewWrap.classList.remove('d-none');
+                } else {
+                    previewWrap.classList.add('d-none');
+                }
+            };
+            imageUrlInput.addEventListener('input', () => syncPreview(imageUrlInput.value.trim()));
+            imageFileInput.addEventListener('change', async () => {
+                const file = imageFileInput.files?.[0];
+                if (!file) return;
+                uploadStatus.className = 'small text-secondary mb-2';
+                uploadStatus.textContent = 'Subiendo imagen a Supabase Storage...';
+                uploadStatus.classList.remove('d-none');
+
+                const data = new FormData();
+                data.append('file', file);
+                try {
+                    const token = document.querySelector('#editPropertyForm input[name="__RequestVerificationToken"]')?.value || '';
+                    const response = await fetch('@Url.Action("UploadImage", "Properties")', {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': token },
+                        body: data
+                    });
+                    if (!response.ok) throw new Error((await response.text()) || 'No se pudo subir la imagen.');
+                    const json = await response.json();
+                    imageUrlInput.value = json.url || '';
+                    syncPreview(imageUrlInput.value);
+                    uploadStatus.className = 'small text-success fw-semibold mb-2';
+                    uploadStatus.textContent = 'Imagen subida correctamente. Recuerda guardar cambios.';
+                } catch (err) {
+                    uploadStatus.className = 'small text-danger fw-semibold mb-2';
+                    uploadStatus.textContent = err.message;
+                } finally {
+                    imageFileInput.value = '';
+                }
+            });
+        })();
     </script>
 }

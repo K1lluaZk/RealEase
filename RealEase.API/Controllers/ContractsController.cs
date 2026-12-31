@@ -123,7 +123,13 @@ namespace RealEase.WebAPI.Controllers
                 await _emailService.SendAsync(
                     client.Email,
                     $"Reserva #{contractId} registrada en RealEase",
-                    $"<h2>¡Tu reserva fue registrada!</h2><p>Propiedad: <strong>{System.Net.WebUtility.HtmlEncode(property.Title)}</strong></p><p>Fechas: {request.StartDate:dd/MM/yyyy} – {request.EndDate:dd/MM/yyyy}</p><p>Total: <strong>{totalAmount:C2}</strong></p><p>Estado actual: pendiente de verificación de pago por el agente.</p>");
+                    EmailTemplates.InstantRentConfirmation(
+                        contractId,
+                        property.Title,
+                        request.StartDate,
+                        request.EndDate,
+                        totalAmount,
+                        request.PaymentMethod));
             }
 
             return CreatedAtAction(nameof(GetById), new { id = contractId }, new InstantRentResponse(contractId, paymentId, totalAmount));

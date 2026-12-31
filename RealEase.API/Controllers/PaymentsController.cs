@@ -143,11 +143,16 @@ namespace RealEase.WebAPI.Controllers
                     var tenant = await _userService.GetUserByIdAsync(payment.TenantId);
                     if (!string.IsNullOrWhiteSpace(tenant?.Email))
                     {
-                        var label = normalizedStatus == PaymentStatuses.Completed ? "confirmado" : "rechazado";
+                        var approved = normalizedStatus == PaymentStatuses.Completed;
                         await _emailService.SendAsync(
                             tenant.Email,
-                            $"Pago #{id} {label} en RealEase",
-                            $"<h2>Tu pago #{id} fue {label}</h2><p>Monto: <strong>{payment.Amount:C2}</strong></p><p>Método: {System.Net.WebUtility.HtmlEncode(payment.PaymentMethod)}</p>");
+                            approved ? $"Pago #{id} confirmado en RealEase" : $"Pago #{id} rechazado en RealEase",
+                            EmailTemplates.PaymentVerification(
+                                id,
+                                payment.ContractId,
+                                payment.Amount,
+                                payment.PaymentMethod,
+                                approved));
                     }
                 }
             }
