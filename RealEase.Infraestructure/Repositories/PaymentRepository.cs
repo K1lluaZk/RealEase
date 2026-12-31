@@ -31,6 +31,13 @@ namespace RealEase.Infrastructure.Repositories
                     payment.Status != null && payment.Status.ToLower() == "completed")
                 .SumAsync(payment => (decimal?)payment.Amount) ?? 0m;
 
+        public async Task<decimal> GetReservedTotalAsync(long contractId, long? excludeId = null) =>
+            await _dbSet.AsNoTracking()
+                .Where(payment => payment.ContractId == contractId &&
+                    (excludeId == null || payment.Id != excludeId) &&
+                    payment.Status != null && (payment.Status.ToLower() == "completed" || payment.Status.ToLower() == "pending"))
+                .SumAsync(payment => (decimal?)payment.Amount) ?? 0m;
+
         public Task<List<Payment>> GetByAgentIdAsync(Guid agentId) =>
             (from payment in _context.Payments.AsNoTracking()
              join contract in _context.Contracts.AsNoTracking() on payment.ContractId equals (long?)contract.Id

@@ -154,7 +154,12 @@
                             </div>
 
                             <!-- Favorite Button -->
-                            <button type="button" class="btn btn-sm btn-light rounded-circle shadow-sm position-absolute top-0 end-0 m-3 property-fav-btn" title="Guardar en favoritos" onclick="this.classList.toggle('active'); event.stopPropagation();">
+                            <button type="button"
+                                    class="btn btn-sm btn-light rounded-circle shadow-sm position-absolute top-0 end-0 m-3 property-fav-btn"
+                                    data-property-id="@property.Id"
+                                    data-authenticated="@(User.Identity?.IsAuthenticated == true ? "true" : "false")"
+                                    title="Guardar en favoritos"
+                                    onclick="window.toggleFavorite?.(this, event);">
                                 <i class="bi bi-heart"></i>
                             </button>
                         </div>

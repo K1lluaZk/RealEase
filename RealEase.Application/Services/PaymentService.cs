@@ -46,7 +46,9 @@ namespace RealEase.Application.Services
             var contract = await _contractRepository.GetSnapshotAsync(contractId);
             if (contract is null) return null;
             var paid = await _paymentRepository.GetCompletedTotalAsync(contractId);
-            return ContractBalanceDto.Calculate(contractId, contract.TotalAmount, paid);
+            var reserved = await _paymentRepository.GetReservedTotalAsync(contractId);
+            var pending = Math.Max(0m, reserved - paid);
+            return ContractBalanceDto.Calculate(contractId, contract.TotalAmount, paid, pending);
         }
 
         public async Task<PaymentDto?> GetPaymentByIdAsync(long id)
@@ -268,9 +270,12 @@ namespace RealEase.Application.Services
 
             if (PaymentStatuses.Normalize(dto.Status) is PaymentStatuses.Completed or PaymentStatuses.Pending)
             {
-                var paid = await _paymentRepository.GetCompletedTotalAsync(contract.Id, excludeId);
-                if (dto.Amount > contract.TotalAmount - paid)
-                    throw new BusinessRuleException("El pago supera el saldo pendiente del contrato.", true);
+                var reserved = await _paymentRepository.GetReservedTotalAsync(contract.Id, excludeId);
+                var available = contract.TotalAmount - reserved;
+                if (available <= 0)
+                    throw new BusinessRuleException("Este contrato ya tiene pagos confirmados o en verificación que cubren el total.", true);
+                if (dto.Amount > available)
+                    throw new BusinessRuleException($"El pago supera el saldo disponible para abonar ({available:C2}).", true);
             }
         }
     }

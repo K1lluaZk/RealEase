@@ -292,6 +292,7 @@ public sealed class ArchitectureAndServiceTests
     private sealed class FakePaymentRepository : IPaymentRepository
     {
         public decimal CompletedTotal { get; set; }
+        public decimal ReservedTotal { get; set; }
         public Task<IEnumerable<Payment>> GetAllAsync() => Task.FromResult<IEnumerable<Payment>>([]);
         public Task AddAsync(Payment entity) { entity.Id = 1; return Task.CompletedTask; }
         public void Update(Payment entity) { }
@@ -301,6 +302,7 @@ public sealed class ArchitectureAndServiceTests
         public Task<Payment?> GetForUpdateAsync(long id) => Task.FromResult<Payment?>(null);
         public Task<List<Payment>> GetByTenantIdAsync(Guid tenantId) => Task.FromResult(new List<Payment>());
         public Task<decimal> GetCompletedTotalAsync(long contractId, long? excludeId = null) => Task.FromResult(CompletedTotal);
+        public Task<decimal> GetReservedTotalAsync(long contractId, long? excludeId = null) => Task.FromResult(Math.Max(CompletedTotal, ReservedTotal));
         public Task<List<Payment>> GetByAgentIdAsync(Guid agentId) => Task.FromResult(new List<Payment>());
         public Task<bool> BelongsToAgentAsync(long paymentId, Guid agentId) => Task.FromResult(false);
         public Task<Payment> CreateAsync(Payment payment) => Task.FromResult(payment);
