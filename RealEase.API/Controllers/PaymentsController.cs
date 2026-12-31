@@ -16,12 +16,18 @@ namespace RealEase.WebAPI.Controllers
         private readonly PaymentService _paymentService;
         private readonly ContractService _contractService;
         private readonly UserService _userService;
+        private readonly IEmailService? _emailService;
 
-        public PaymentsController(PaymentService paymentService, ContractService contractService, UserService userService)
+        public PaymentsController(
+            PaymentService paymentService,
+            ContractService contractService,
+            UserService userService,
+            IEmailService? emailService = null)
         {
             _paymentService = paymentService;
             _contractService = contractService;
             _userService = userService;
+            _emailService = emailService;
         }
 
         [HttpGet]
@@ -128,6 +134,24 @@ namespace RealEase.WebAPI.Controllers
             try { result = await _paymentService.VerifyPaymentAsync(id, normalizedStatus); }
             catch (BusinessRuleException exception) { return RuleError(exception); }
             if (!result) return NotFound("Pago no encontrado.");
+
+            if (_emailService is not null)
+            {
+                var payment = await _paymentService.GetPaymentByIdAsync(id);
+                if (payment is not null && payment.TenantId != Guid.Empty)
+                {
+                    var tenant = await _userService.GetUserByIdAsync(payment.TenantId);
+                    if (!string.IsNullOrWhiteSpace(tenant?.Email))
+                    {
+                        var label = normalizedStatus == PaymentStatuses.Completed ? "confirmado" : "rechazado";
+                        await _emailService.SendAsync(
+                            tenant.Email,
+                            $"Pago #{id} {label} en RealEase",
+                            $"<h2>Tu pago #{id} fue {label}</h2><p>Monto: <strong>{payment.Amount:C2}</strong></p><p>Método: {System.Net.WebUtility.HtmlEncode(payment.PaymentMethod)}</p>");
+                    }
+                }
+            }
+
             return NoContent();
         }
 

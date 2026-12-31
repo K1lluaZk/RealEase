@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using RealEase.Application.Dtos.Property;
 using RealEase.Application.Services;
+using RealEase.API.Storage;
 using RealEase.Domain.Models;
 using System;
 using System.Collections.Generic;
@@ -16,10 +17,28 @@ namespace RealEase.API.Controllers
     public class PropertiesController : ControllerBase
     {
         private readonly PropertyService _propertyService;
+        private readonly ISupabaseStorageService _storageService;
 
-        public PropertiesController(PropertyService propertyService)
+        public PropertiesController(PropertyService propertyService, ISupabaseStorageService storageService)
         {
             _propertyService = propertyService;
+            _storageService = storageService;
+        }
+
+        [HttpPost("upload-image")]
+        [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
+        [RequestSizeLimit(5 * 1024 * 1024 + 65536)]
+        public async Task<IActionResult> UploadImage(IFormFile file, CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length <= 0)
+                return BadRequest("Selecciona una imagen válida.");
+
+            await using var stream = file.OpenReadStream();
+            var result = await _storageService.UploadPropertyImageAsync(stream, file.ContentType, file.Length, cancellationToken);
+            if (!result.Success)
+                return BadRequest(result.Error ?? "No se pudo subir la imagen.");
+
+            return Ok(new { url = result.PublicUrl });
         }
 
         [HttpGet]

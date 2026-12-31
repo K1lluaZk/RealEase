@@ -38,6 +38,32 @@ namespace RealEase.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(5 * 1024 * 1024 + 65536)]
+        public async Task<IActionResult> UploadImage(IFormFile file, CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length <= 0)
+                return BadRequest("Selecciona una imagen válida.");
+
+            try
+            {
+                await using var stream = file.OpenReadStream();
+                using var content = new MultipartFormDataContent();
+                using var fileContent = new StreamContent(stream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
+                content.Add(fileContent, "file", file.FileName);
+
+                var result = await _api.UploadPropertyImageAsync(content, cancellationToken);
+                return Ok(result);
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo subir la imagen de la propiedad.");
+                return this.ApiError(exception);
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteFromApi(long id, CancellationToken cancellationToken)
         {
             try

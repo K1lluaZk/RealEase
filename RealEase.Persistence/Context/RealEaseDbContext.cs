@@ -19,6 +19,7 @@ namespace RealEase.Persistence.Context
         public DbSet<Visit> Visits { get; set; }
         public DbSet<Contract> Contracts { get; set; }
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<Favorite> Favorites { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -32,6 +33,11 @@ namespace RealEase.Persistence.Context
             modelBuilder.Entity<Visit>().ToTable("visits");
             modelBuilder.Entity<Contract>().ToTable("contracts");
             modelBuilder.Entity<Payment>().ToTable("payments");
+            modelBuilder.Entity<Favorite>(entity =>
+            {
+                entity.ToTable("favorites");
+                entity.HasIndex(f => new { f.UserId, f.PropertyId }).IsUnique();
+            });
         }
     }
 }

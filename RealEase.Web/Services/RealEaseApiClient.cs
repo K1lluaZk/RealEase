@@ -80,6 +80,23 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     public Task CancelVisitAsync(long visitId, CancellationToken cancellationToken = default) =>
         PostAsync($"api/Visits/{visitId}/cancel", new { }, cancellationToken);
 
+    public async Task<List<long>> GetFavoriteIdsAsync(CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<long>>("api/Favorites", cancellationToken) ?? [];
+
+    public Task AddFavoriteAsync(long propertyId, CancellationToken cancellationToken = default) =>
+        PostAsync($"api/Favorites/{propertyId}", new { }, cancellationToken);
+
+    public Task RemoveFavoriteAsync(long propertyId, CancellationToken cancellationToken = default) =>
+        DeleteAsync($"api/Favorites/{propertyId}", cancellationToken);
+
+    public async Task<object> UploadPropertyImageAsync(MultipartFormDataContent content, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.PostAsync("api/Properties/upload-image", content, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<object>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("La API devolvió una respuesta vacía al subir la imagen.");
+    }
+
     public Task ChangeUserPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken = default) =>
         PutAsync($"api/Users/{userId}/password", new { NewPassword = newPassword }, cancellationToken);
 

@@ -18,13 +18,20 @@ namespace RealEase.WebAPI.Controllers
         private readonly PropertyService _propertyService;
         private readonly UserService _userService;
         private readonly PaymentService _paymentService;
+        private readonly IEmailService? _emailService;
 
-        public ContractsController(ContractService contractService, PropertyService propertyService, UserService userService, PaymentService paymentService)
+        public ContractsController(
+            ContractService contractService,
+            PropertyService propertyService,
+            UserService userService,
+            PaymentService paymentService,
+            IEmailService? emailService = null)
         {
             _contractService = contractService;
             _propertyService = propertyService;
             _userService = userService;
             _paymentService = paymentService;
+            _emailService = emailService;
         }
 
         [HttpGet("booked-dates/{propertyId:long}")]
@@ -109,6 +116,14 @@ namespace RealEase.WebAPI.Controllers
                 {
                     // El contrato ya quedó creado; el cliente puede reintentar el pago desde Mis Contratos.
                 }
+            }
+
+            if (_emailService is not null && !string.IsNullOrWhiteSpace(client.Email))
+            {
+                await _emailService.SendAsync(
+                    client.Email,
+                    $"Reserva #{contractId} registrada en RealEase",
+                    $"<h2>¡Tu reserva fue registrada!</h2><p>Propiedad: <strong>{System.Net.WebUtility.HtmlEncode(property.Title)}</strong></p><p>Fechas: {request.StartDate:dd/MM/yyyy} – {request.EndDate:dd/MM/yyyy}</p><p>Total: <strong>{totalAmount:C2}</strong></p><p>Estado actual: pendiente de verificación de pago por el agente.</p>");
             }
 
             return CreatedAtAction(nameof(GetById), new { id = contractId }, new InstantRentResponse(contractId, paymentId, totalAmount));

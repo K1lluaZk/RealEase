@@ -6,6 +6,8 @@ using System.Threading.RateLimiting;
 using Npgsql;
 using RealEase.API.Authentication;
 using RealEase.API.Health;
+using RealEase.API.Notifications;
+using RealEase.API.Storage;
 using Supabase;
 using RealEase.Application.Contracts.Persistence;
 using RealEase.Infrastructure.Core;
@@ -66,6 +68,18 @@ builder.Services.AddHttpClient("SupabaseAuth", client =>
     client.Timeout = TimeSpan.FromSeconds(10);
 });
 
+builder.Services.AddHttpClient("SupabaseStorage", client =>
+{
+    client.BaseAddress = new Uri($"{supabaseUrl.TrimEnd('/')}/");
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+
+builder.Services.AddHttpClient("Resend", client =>
+{
+    client.BaseAddress = new Uri("https://api.resend.com/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+
 builder.Services.AddScoped<Supabase.Client>(_ =>
     new Supabase.Client(supabaseUrl, supabaseKey, new SupabaseOptions
     {
@@ -123,6 +137,8 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ITokenValidationCache, TokenValidationCache>();
 builder.Services.AddScoped<ISupabaseAdminAuthService, SupabaseAdminAuthService>();
+builder.Services.AddScoped<ISupabaseStorageService, SupabaseStorageService>();
+builder.Services.AddScoped<IEmailService, ResendEmailService>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // Repositorios de Infraestructura (registrados por interfaz)
@@ -131,6 +147,7 @@ builder.Services.AddScoped<IPropertyRepository, PropertyRepository>();
 builder.Services.AddScoped<IContractRepository, ContractRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IVisitRepository, VisitRepository>();
+builder.Services.AddScoped<IFavoriteRepository, FavoriteRepository>();
 
 // Servicios de Aplicacion (Logica de Negocio)
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -140,6 +157,7 @@ builder.Services.AddScoped<AgentInquiryService>();
 builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<VisitService>();
+builder.Services.AddScoped<FavoriteService>();
 
 // ==========================================
 // 5. CONTROLADORES Y DOCUMENTACION (SWAGGER)
