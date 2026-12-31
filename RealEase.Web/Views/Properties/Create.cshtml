@@ -124,9 +124,17 @@
             </div>
             @if (isAdmin)
             {
+                var agents = ViewData["Agents"] as List<RealEase.Application.Dtos.User.UserDto> ?? new();
                 <div class="col-12">
-                    <label asp-for="OwnerId" class="form-label">UUID del agente dueño <span class="text-secondary fw-normal">(opcional)</span></label>
-                    <input asp-for="OwnerId" type="text" class="form-control font-monospace" id="ownerIdInput" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                    <label asp-for="OwnerId" class="form-label">Agente responsable <span class="text-secondary fw-normal">(opcional)</span></label>
+                    <select asp-for="OwnerId" class="form-select" id="ownerIdInput">
+                        <option value="">Sin asignar</option>
+                        @foreach (var agent in agents)
+                        {
+                            var agentName = $"{agent.FirstName} {agent.LastName}".Trim();
+                            <option value="@agent.Id">@(string.IsNullOrWhiteSpace(agentName) ? agent.Email : $"{agentName} · {agent.Email}")</option>
+                        }
+                    </select>
                 </div>
             }
         </div>

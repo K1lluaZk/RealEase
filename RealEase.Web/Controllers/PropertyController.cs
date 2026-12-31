@@ -135,8 +135,9 @@ namespace RealEase.Web.Controllers
         }
 
         [HttpGet]
-        public IActionResult Create()
+        public async Task<IActionResult> Create(CancellationToken cancellationToken)
         {
+            await PopulateAgentsIfAdminAsync(cancellationToken);
             return View();
         }
 
@@ -146,11 +147,37 @@ namespace RealEase.Web.Controllers
             try
             {
                 var dto = await _api.GetManagedPropertyAsync(id, cancellationToken);
-                return dto == null ? NotFound() : View(ToEntity(dto));
+                if (dto == null)
+                    return NotFound();
+
+                await PopulateAgentsIfAdminAsync(cancellationToken);
+                return View(ToEntity(dto));
             }
             catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Forbidden)
             {
                 return Forbid();
+            }
+        }
+
+        private async Task PopulateAgentsIfAdminAsync(CancellationToken cancellationToken)
+        {
+            if (!User.IsInRole(UserRoles.Admin))
+                return;
+
+            try
+            {
+                var users = await _api.GetUsersAsync(cancellationToken);
+                var agents = users
+                    .Where(u => u.IsActive && UserRoles.Normalize(u.Role) == UserRoles.Agent)
+                    .OrderBy(u => u.FirstName)
+                    .ThenBy(u => u.LastName)
+                    .ToList();
+                ViewData["Agents"] = agents;
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar los agentes disponibles para asignar la propiedad.");
+                ViewData["Agents"] = new List<RealEase.Application.Dtos.User.UserDto>();
             }
         }
 

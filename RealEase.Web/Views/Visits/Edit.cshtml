@@ -20,13 +20,15 @@
         <div class="form-surface-heading"><span class="detail-icon"><i class="bi bi-pencil-square"></i></span><div><h2>Detalles de la visita</h2><p>Organiza el horario y mantén la información de contacto al día.</p></div></div>
 
         <div class="row g-3">
+            <input type="hidden" id="propertyIdInput" name="PropertyId" value="@Model.PropertyId" />
+            <input type="hidden" id="userIdInput" name="UserId" value="@Model.UserId" />
             <div class="col-md-6">
-                <label asp-for="PropertyId" class="form-label">ID de la propiedad</label>
-                <input type="number" step="1" class="form-control" id="propertyIdInput" name="PropertyId" value="@Model.PropertyId" required />
+                <label class="form-label">Propiedad</label>
+                <div class="form-control bg-light fw-semibold text-dark">@(ViewData["PropertyTitle"]?.ToString() ?? $"Propiedad #{Model.PropertyId}")</div>
             </div>
             <div class="col-md-6">
-                <label asp-for="UserId" class="form-label">ID del usuario</label>
-                <input type="text" class="form-control" id="userIdInput" name="UserId" value="@Model.UserId" required />
+                <label class="form-label">Cliente</label>
+                <div class="form-control bg-light fw-semibold text-dark">@(ViewData["ClientName"]?.ToString() ?? "Cliente")</div>
             </div>
             <div class="col-md-6">
                 <label asp-for="VisitDate" class="form-label">Fecha y hora de la visita</label>

@@ -1,5 +1,7 @@
 @{
     ViewData["Title"] = "Registrar pago";
+    var clients = ViewData["Clients"] as List<RealEase.Application.Dtos.User.UserDto> ?? new();
+    var contracts = ViewData["Contracts"] as List<RealEase.Application.Dtos.Contract.ContractDto> ?? new();
 }
 
 <section class="re-crud-section">
@@ -31,12 +33,26 @@
 
         <div class="row g-3">
             <div class="col-md-6">
-                <label for="contractIdInput" class="form-label">ID del contrato <span class="text-secondary fw-normal">(opcional)</span></label>
-                <input id="contractIdInput" type="number" min="1" step="1" class="form-control" placeholder="Ej. 12" />
+                <label for="contractIdInput" class="form-label">Contrato asociado <span class="text-secondary fw-normal">(opcional)</span></label>
+                <select id="contractIdInput" class="form-select">
+                    <option value="">Sin contrato asociado</option>
+                    @foreach (var c in contracts)
+                    {
+                        var propLabel = string.IsNullOrWhiteSpace(c.PropertyTitle) ? $"Propiedad #{c.PropertyId}" : c.PropertyTitle;
+                        <option value="@c.Id" data-client-id="@c.ClientId">@propLabel · @c.StartDate.ToString("dd/MM/yyyy")–@c.EndDate.ToString("dd/MM/yyyy") (@c.TotalAmount.ToString("C0"))</option>
+                    }
+                </select>
             </div>
             <div class="col-md-6">
-                <label for="tenantIdInput" class="form-label">UUID del inquilino / cliente <span class="text-danger">*</span></label>
-                <input id="tenantIdInput" class="form-control font-monospace" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required />
+                <label for="tenantIdInput" class="form-label">Cliente / inquilino <span class="text-danger">*</span></label>
+                <select id="tenantIdInput" class="form-select" required>
+                    <option value="" selected disabled>Selecciona un cliente</option>
+                    @foreach (var client in clients)
+                    {
+                        var name = $"{client.FirstName} {client.LastName}".Trim();
+                        <option value="@client.Id">@(string.IsNullOrWhiteSpace(name) ? client.Email : $"{name} · {client.Email}")</option>
+                    }
+                </select>
             </div>
             <div class="col-md-6">
                 <label for="paymentDateInput" class="form-label">Fecha y hora <span class="text-danger">*</span></label>
@@ -81,6 +97,13 @@
     const form = document.getElementById('createPaymentForm');
     const message = document.getElementById('paymentFormError');
     const date = document.getElementById('paymentDateInput');
+    const contractSelect = document.getElementById('contractIdInput');
+    const tenantSelect = document.getElementById('tenantIdInput');
+    contractSelect.addEventListener('change', () => {
+        const selected = contractSelect.options[contractSelect.selectedIndex];
+        const clientId = selected?.dataset?.clientId;
+        if (clientId) tenantSelect.value = clientId;
+    });
     date.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     form.addEventListener('submit', async event => {
         event.preventDefault();

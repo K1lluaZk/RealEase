@@ -316,6 +316,15 @@ namespace RealEase.Web.Controllers
             if (dto is null)
                 return NotFound();
 
+            var userNames = new Dictionary<Guid, string>();
+            await PopulateUserNamesAsync(userNames, cancellationToken);
+            ViewData["ClientName"] = dto.ClientId != Guid.Empty && userNames.TryGetValue(dto.ClientId, out var cName)
+                ? cName
+                : (dto.ClientId == Guid.Empty ? "Sin cliente" : $"Cliente #{dto.ClientId.ToString()[..8]}");
+            ViewData["AgentName"] = dto.AgentId.HasValue && userNames.TryGetValue(dto.AgentId.Value, out var aName)
+                ? aName
+                : (dto.AgentId.HasValue ? $"Agente #{dto.AgentId.Value.ToString()[..8]}" : "Sin agente asignado");
+
             ViewData["ContractType"] = ContractTypes.Normalize(dto.ContractType);
             ViewData["PropertyTitle"] = dto.PropertyTitle;
             ViewData["PropertyUnitPrice"] = dto.PropertyUnitPrice;

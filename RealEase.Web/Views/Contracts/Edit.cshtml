@@ -53,17 +53,20 @@
                     <div><h2>Partes del contrato</h2><p>Cliente, agente y propiedad vinculados.</p></div>
                 </div>
                 <div class="contract-fields">
+                    <input type="hidden" id="clientIdInput" name="ClientId" value="@Model.ClientId" />
+                    <input type="hidden" id="propertyIdInput" name="PropertyId" value="@Model.PropertyId" />
+                    <input type="hidden" id="agentIdInput" name="AgentId" value="@Model.AgentId" />
                     <div class="contract-field full">
-                        <label for="clientIdInput">Cliente</label>
-                        <input class="form-control" id="clientIdInput" name="ClientId" value="@Model.ClientId" readonly="@isAgent" required />
+                        <label>Cliente</label>
+                        <div class="form-control bg-light fw-semibold text-dark">@(ViewData["ClientName"]?.ToString() ?? "Cliente")</div>
                     </div>
                     <div class="contract-field">
-                        <label for="propertyIdInput">ID de la propiedad</label>
-                        <input type="number" min="1" class="form-control" id="propertyIdInput" name="PropertyId" value="@Model.PropertyId" readonly="@isAgent" required />
+                        <label>Propiedad</label>
+                        <div class="form-control bg-light fw-semibold text-dark">@(string.IsNullOrWhiteSpace(propertyTitle) ? $"Propiedad #{Model.PropertyId}" : propertyTitle)</div>
                     </div>
                     <div class="contract-field">
-                        <label for="agentIdInput">Agente</label>
-                        <input class="form-control" id="agentIdInput" name="AgentId" value="@Model.AgentId" readonly="@isAgent" />
+                        <label>Agente</label>
+                        <div class="form-control bg-light fw-semibold text-dark">@(ViewData["AgentName"]?.ToString() ?? "Sin agente asignado")</div>
                     </div>
                 </div>
             </section>

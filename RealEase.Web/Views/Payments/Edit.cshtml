@@ -4,6 +4,8 @@
 
 @{
     ViewData["Title"] = "Editar pago";
+    var clients = ViewData["Clients"] as List<RealEase.Application.Dtos.User.UserDto> ?? new();
+    var contracts = ViewData["Contracts"] as List<RealEase.Application.Dtos.Contract.ContractDto> ?? new();
 }
 
 <section class="edit-page edit-page--payment">
@@ -21,8 +23,27 @@
         <div class="form-surface-heading"><span class="detail-icon"><i class="bi bi-pencil-square"></i></span><div><h2>Información del pago</h2><p>Contrato vacío significa que este pago no está asociado a uno.</p></div></div>
         <div id="paymentFormError" class="alert alert-danger d-none" role="alert"></div>
         <div class="row g-3">
-            <div class="col-md-6"><label for="contractIdInput" class="form-label">Contrato <span class="text-secondary">(opcional)</span></label><input id="contractIdInput" type="number" min="1" step="1" class="form-control" value="@Model.ContractId" /></div>
-            <div class="col-md-6"><label for="tenantIdInput" class="form-label">UUID del inquilino</label><input id="tenantIdInput" class="form-control" value="@Model.TenantId" required /></div>
+            <div class="col-md-6">
+                <label for="contractIdInput" class="form-label">Contrato asociado <span class="text-secondary">(opcional)</span></label>
+                <select id="contractIdInput" class="form-select">
+                    <option value="">Sin contrato asociado</option>
+                    @foreach (var c in contracts)
+                    {
+                        var propLabel = string.IsNullOrWhiteSpace(c.PropertyTitle) ? $"Propiedad #{c.PropertyId}" : c.PropertyTitle;
+                        <option value="@c.Id" selected="@(Model.ContractId == c.Id)">@propLabel · @c.StartDate.ToString("dd/MM/yyyy")–@c.EndDate.ToString("dd/MM/yyyy") (@c.TotalAmount.ToString("C0"))</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="tenantIdInput" class="form-label">Cliente / inquilino</label>
+                <select id="tenantIdInput" class="form-select" required>
+                    @foreach (var client in clients)
+                    {
+                        var name = $"{client.FirstName} {client.LastName}".Trim();
+                        <option value="@client.Id" selected="@(Model.TenantId == client.Id)">@(string.IsNullOrWhiteSpace(name) ? client.Email : $"{name} · {client.Email}")</option>
+                    }
+                </select>
+            </div>
             <div class="col-md-6"><label for="paymentDateInput" class="form-label">Fecha y hora</label><input id="paymentDateInput" type="datetime-local" class="form-control" value="@Model.PaymentDate.ToLocalTime().ToString("yyyy-MM-ddTHH:mm")" required /></div>
             <div class="col-md-6"><label for="amountInput" class="form-label">Monto</label><div class="input-group"><span class="input-group-text">$</span><input id="amountInput" type="number" min="0" step="0.01" class="form-control" value="@Model.Amount" required /></div></div>
             <div class="col-md-6"><label for="paymentMethodInput" class="form-label">Método de pago</label><input id="paymentMethodInput" class="form-control" value="@Model.PaymentMethod" required /></div>

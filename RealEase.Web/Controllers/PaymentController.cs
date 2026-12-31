@@ -192,8 +192,9 @@ namespace RealEase.Web.Controllers
 
         [Authorize(Roles = UserRoles.Admin)]
         [HttpGet]
-        public IActionResult Create()
+        public async Task<IActionResult> Create(CancellationToken cancellationToken)
         {
+            await PopulatePaymentFormOptionsAsync(cancellationToken);
             return View();
         }
 
@@ -202,7 +203,40 @@ namespace RealEase.Web.Controllers
         public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
         {
             var dto = await _api.GetPaymentAsync(id, cancellationToken);
-            return dto == null ? NotFound() : View(ToEntity(dto));
+            if (dto == null)
+                return NotFound();
+
+            await PopulatePaymentFormOptionsAsync(cancellationToken);
+            return View(ToEntity(dto));
+        }
+
+        private async Task PopulatePaymentFormOptionsAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                var users = await _api.GetUsersAsync(cancellationToken);
+                ViewData["Clients"] = users
+                    .Where(u => u.IsActive && UserRoles.Normalize(u.Role) == UserRoles.Client)
+                    .OrderBy(u => u.FirstName)
+                    .ThenBy(u => u.LastName)
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudieron cargar clientes para el formulario de pago.");
+                ViewData["Clients"] = new List<RealEase.Application.Dtos.User.UserDto>();
+            }
+
+            try
+            {
+                var contracts = await _api.GetContractsAsync(cancellationToken);
+                ViewData["Contracts"] = contracts.OrderByDescending(c => c.Id).ToList();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudieron cargar contratos para el formulario de pago.");
+                ViewData["Contracts"] = new List<RealEase.Application.Dtos.Contract.ContractDto>();
+            }
         }
 
         [Authorize(Roles = UserRoles.Admin)]

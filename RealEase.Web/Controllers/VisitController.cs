@@ -181,7 +181,35 @@ namespace RealEase.Web.Controllers
         public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
         {
             var dto = await _api.GetVisitAsync(id, cancellationToken);
-            return dto == null ? NotFound() : View(ToEntity(dto));
+            if (dto == null)
+                return NotFound();
+
+            try
+            {
+                var property = await _api.GetPropertyAsync(dto.PropertyId, cancellationToken);
+                ViewData["PropertyTitle"] = property?.Title ?? $"Propiedad #{dto.PropertyId}";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudo cargar el título de la propiedad {PropertyId} para editar la visita.", dto.PropertyId);
+                ViewData["PropertyTitle"] = $"Propiedad #{dto.PropertyId}";
+            }
+
+            try
+            {
+                var clients = await _api.GetContractClientsAsync(cancellationToken);
+                var match = clients.FirstOrDefault(c => c.Id == dto.UserId);
+                ViewData["ClientName"] = match is not null
+                    ? (!string.IsNullOrWhiteSpace(match.FullName) ? match.FullName : match.Email)
+                    : $"Cliente #{dto.UserId.ToString()[..8]}";
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudo cargar el nombre del cliente para editar la visita.");
+                ViewData["ClientName"] = $"Cliente #{dto.UserId.ToString()[..8]}";
+            }
+
+            return View(ToEntity(dto));
         }
 
         [Authorize(Roles = UserRoles.Admin)]
