@@ -185,11 +185,23 @@ namespace RealEase.Web.Controllers
                 .OrderByDescending(v => v.VisitDate)
                 .ToList();
 
+            var userNames = new Dictionary<Guid, string>();
+            try
+            {
+                foreach (var client in await _api.GetContractClientsAsync(cancellationToken))
+                    userNames[client.Id] = !string.IsNullOrWhiteSpace(client.FullName) ? client.FullName : client.Email;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "No se pudieron obtener nombres de clientes para la agenda de visitas.");
+            }
+
             ViewData["UpcomingVisits"] = upcoming;
             ViewData["PastVisits"] = past;
             ViewData["TotalCount"] = allVisits.Count;
             ViewData["UpcomingCount"] = upcoming.Count;
             ViewData["PropertyMap"] = propertyMap;
+            ViewData["UserNames"] = userNames;
 
             return View(allVisits);
         }

@@ -5,6 +5,7 @@
     ViewData["Title"] = "Gestión de Pagos";
     var completedCount = Model.Count(p => string.Equals(p.Status, "completed", StringComparison.OrdinalIgnoreCase) || string.Equals(p.Status, "pagado", StringComparison.OrdinalIgnoreCase));
     var totalCollected = Model.Where(p => string.Equals(p.Status, "completed", StringComparison.OrdinalIgnoreCase) || string.Equals(p.Status, "pagado", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Amount);
+    var userNames = ViewData["UserNames"] as Dictionary<Guid, string> ?? new();
 }
 
 <div class="container-xl re-page-shell">
@@ -146,8 +147,13 @@
                                     <span class="text-secondary small">Sin contrato</span>
                                 }
                             </td>
-                            <td class="small text-truncate" style="max-width: 160px;" title="@payment.TenantId">
-                                <i class="bi bi-person text-muted me-1"></i> @(payment.TenantId == Guid.Empty ? "Sin cliente" : payment.TenantId.ToString())
+                            @{
+                                var tenantDisplay = payment.TenantId == Guid.Empty
+                                    ? "Sin cliente"
+                                    : userNames.TryGetValue(payment.TenantId, out var tName) ? tName : payment.TenantId.ToString()[..8] + "...";
+                            }
+                            <td class="small text-truncate" style="max-width: 180px;" title="@tenantDisplay">
+                                <i class="bi bi-person text-muted me-1"></i> @tenantDisplay
                             </td>
                             <td class="small text-nowrap">
                                 @payment.PaymentDate.ToLocalTime().ToString("dd/MM/yyyy hh:mm tt")

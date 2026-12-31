@@ -9,6 +9,7 @@
     var upcoming = ViewData["UpcomingVisits"] as List<VisitDto> ?? new List<VisitDto>();
     var past = ViewData["PastVisits"] as List<VisitDto> ?? new List<VisitDto>();
     var propertyMap = ViewData["PropertyMap"] as Dictionary<long, PropertyDto> ?? new Dictionary<long, PropertyDto>();
+    var userNames = ViewData["UserNames"] as Dictionary<Guid, string> ?? new Dictionary<Guid, string>();
     var upcomingCount = (int)(ViewData["UpcomingCount"] ?? 0);
     var totalCount = (int)(ViewData["TotalCount"] ?? 0);
 }
@@ -196,7 +197,7 @@
                                         <p class="text-secondary small mb-2">
                                             <i class="bi bi-person text-secondary me-1"></i>
                                             <span class="text-muted">Cliente:</span>
-                                            <span class="font-monospace">@visit.UserId.ToString()[..8]...</span>
+                                            <span>@(userNames.TryGetValue(visit.UserId, out var vClientName) ? vClientName : visit.UserId.ToString()[..8] + "...")</span>
                                         </p>
 
                                         @if (!string.IsNullOrWhiteSpace(visit.Notes))

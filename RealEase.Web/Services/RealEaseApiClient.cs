@@ -98,6 +98,9 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     public async Task<List<ContractClientDto>> GetContractClientsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<ContractClientDto>>("api/Contracts/clients", cancellationToken) ?? [];
 
+    public async Task<List<UserDto>> GetUsersAsync(CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<UserDto>>("api/Users", cancellationToken) ?? [];
+
     public async Task<List<PaymentDto>> GetPaymentsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<PaymentDto>>("api/Payments", cancellationToken) ?? [];
 

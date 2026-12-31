@@ -26,15 +26,50 @@ namespace RealEase.Web.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent + "," + UserRoles.Client)]
         public async Task<IActionResult> Index(CancellationToken cancellationToken)
         {
+            var userNames = new Dictionary<Guid, string>();
             try
             {
-                return View(await _api.GetContractsAsync(cancellationToken));
+                var contracts = await _api.GetContractsAsync(cancellationToken);
+                await PopulateUserNamesAsync(userNames, cancellationToken);
+                ViewData["UserNames"] = userNames;
+                return View(contracts);
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
                 _logger.LogWarning(exception, "No se pudieron cargar contratos desde la API.");
                 ViewData["ApiError"] = "No se pudieron cargar los datos. Comprueba que RealEase.API esté activa y que su conexión a la base de datos funcione.";
+                ViewData["UserNames"] = userNames;
                 return View(new List<ContractDto>());
+            }
+        }
+
+        private async Task PopulateUserNamesAsync(Dictionary<Guid, string> userNames, CancellationToken cancellationToken)
+        {
+            try
+            {
+                if (User.IsInRole(UserRoles.Admin))
+                {
+                    foreach (var user in await _api.GetUsersAsync(cancellationToken))
+                    {
+                        var fullName = $"{user.FirstName} {user.LastName}".Trim();
+                        userNames[user.Id] = !string.IsNullOrWhiteSpace(fullName) ? fullName : (user.Email ?? user.Id.ToString()[..8]);
+                    }
+                }
+                else if (User.IsInRole(UserRoles.Agent))
+                {
+                    foreach (var client in await _api.GetContractClientsAsync(cancellationToken))
+                        userNames[client.Id] = !string.IsNullOrWhiteSpace(client.FullName) ? client.FullName : client.Email;
+                    if (Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var agentId) && !string.IsNullOrWhiteSpace(User.Identity?.Name))
+                        userNames[agentId] = User.Identity.Name;
+                }
+                else if (Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var clientId) && !string.IsNullOrWhiteSpace(User.Identity?.Name))
+                {
+                    userNames[clientId] = User.Identity.Name;
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar los nombres de usuario para los contratos.");
             }
         }
 
