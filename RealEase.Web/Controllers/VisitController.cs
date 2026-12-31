@@ -23,14 +23,32 @@ namespace RealEase.Web.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent + "," + UserRoles.Client)]
         public async Task<IActionResult> Index(CancellationToken cancellationToken)
         {
+            var propertyTitles = new Dictionary<long, string>();
             try
             {
-                return View(await _api.GetVisitsAsync(cancellationToken));
+                var visits = await _api.GetVisitsAsync(cancellationToken);
+                try
+                {
+                    var properties = User.IsInRole(UserRoles.Admin)
+                        ? await _api.GetPropertiesAsync(cancellationToken)
+                        : User.IsInRole(UserRoles.Agent)
+                            ? await _api.GetAgentPropertiesAsync(cancellationToken)
+                            : await _api.GetPublicPropertiesAsync(cancellationToken);
+                    foreach (var p in properties)
+                        propertyTitles[p.Id] = p.Title;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                {
+                    _logger.LogWarning(ex, "No se pudieron cargar los títulos de propiedades para las visitas.");
+                }
+                ViewData["PropertyTitles"] = propertyTitles;
+                return View(visits);
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
                 _logger.LogWarning(exception, "No se pudieron cargar visitas desde la API.");
                 ViewData["ApiError"] = "No se pudieron cargar los datos. Comprueba que RealEase.API esté activa y que su conexión a la base de datos funcione.";
+                ViewData["PropertyTitles"] = propertyTitles;
                 return View(new List<VisitDto>());
             }
         }
@@ -105,10 +123,23 @@ namespace RealEase.Web.Controllers
             var property = await _api.GetPropertyAsync(propertyId, cancellationToken);
             if (property is null)
                 return NotFound();
-            if (!string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase))
+            if (PropertyStatuses.Normalize(property.Status) == PropertyStatuses.Sold)
+            {
+                TempData["Error"] = "Esta propiedad ya fue vendida y no admite visitas.";
                 return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
 
             ViewData["PropertyTitle"] = property.Title;
+            ViewData["ListingType"] = property.ListingType;
+            try
+            {
+                ViewData["BookedDates"] = await _api.GetBookedDatesAsync(propertyId, cancellationToken);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar las fechas ocupadas para la propiedad {PropertyId}.", propertyId);
+                ViewData["BookedDates"] = new List<RealEase.Application.Dtos.Contract.BookedDateRangeDto>();
+            }
             return View(new RealEase.Domain.Entities.Visit
             {
                 PropertyId = propertyId,

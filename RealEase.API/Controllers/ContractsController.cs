@@ -27,6 +27,93 @@ namespace RealEase.WebAPI.Controllers
             _paymentService = paymentService;
         }
 
+        [HttpGet("booked-dates/{propertyId:long}")]
+        [AllowAnonymous]
+        public async Task<ActionResult<List<BookedDateRangeDto>>> GetBookedDates(long propertyId)
+        {
+            if (propertyId <= 0)
+                return BadRequest("Propiedad no válida.");
+
+            return Ok(await _contractService.GetBookedRangesAsync(propertyId));
+        }
+
+        [HttpPost("instant-rent")]
+        [Authorize(Roles = UserRoles.Client)]
+        public async Task<ActionResult<InstantRentResponse>> InstantRent([FromBody] InstantRentRequest request)
+        {
+            if (!request.AcceptedTerms)
+                return BadRequest("Debes aceptar las reglas de la propiedad y los términos de alquiler para continuar.");
+
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var clientId))
+                return Forbid();
+
+            var client = await _userService.GetUserByIdAsync(clientId);
+            if (client is null || !client.IsActive || UserRoles.Normalize(client.Role) != UserRoles.Client)
+                return BadRequest("Tu cuenta cliente no está activa.");
+
+            var property = await _propertyService.GetPublicListingByIdAsync(request.PropertyId);
+            if (property is null || PropertyStatuses.Normalize(property.Status) == PropertyStatuses.Sold)
+                return NotFound("Esta propiedad no está disponible para alquiler.");
+            if (!string.Equals(property.ListingType, ContractTypes.Rent, StringComparison.OrdinalIgnoreCase))
+                return BadRequest("La reserva rápida solo aplica para propiedades en alquiler.");
+            if (request.StartDate.Date < DateTime.UtcNow.Date)
+                return BadRequest("La fecha de entrada no puede estar en el pasado.");
+
+            if (!ContractPricing.TryCalculate(
+                property.ListingType,
+                property.PricePerNight,
+                property.SalePrice,
+                request.StartDate,
+                request.EndDate,
+                out var totalAmount,
+                out var pricingError))
+                return BadRequest(pricingError);
+
+            var contractDto = new ContractDto
+            {
+                ClientId = clientId,
+                AgentId = property.OwnerId,
+                PropertyId = property.Id,
+                StartDate = request.StartDate.Date,
+                EndDate = request.EndDate.Date,
+                TotalAmount = totalAmount,
+                Status = ContractStatuses.Pending,
+                ContractType = ContractTypes.Rent
+            };
+
+            long contractId;
+            try { contractId = await _contractService.AddContractAsync(contractDto, property.ListingType); }
+            catch (BusinessRuleException exception) { return RuleError(exception); }
+            if (contractId == 0)
+                return BadRequest("No se pudo registrar la reserva.");
+
+            long? paymentId = null;
+            if (!string.IsNullOrWhiteSpace(request.PaymentMethod))
+            {
+                var paymentDto = new RealEase.Application.Dtos.Payment.PaymentDto
+                {
+                    ContractId = contractId,
+                    TenantId = clientId,
+                    PaymentDate = DateTime.UtcNow,
+                    Amount = totalAmount,
+                    PaymentMethod = request.PaymentMethod.Trim(),
+                    Status = PaymentStatuses.Pending
+                };
+                try
+                {
+                    var createdPaymentId = await _paymentService.AddPaymentAsync(paymentDto);
+                    if (createdPaymentId > 0)
+                        paymentId = createdPaymentId;
+                }
+                catch (BusinessRuleException)
+                {
+                    // El contrato ya quedó creado; el cliente puede reintentar el pago desde Mis Contratos.
+                }
+            }
+
+            return CreatedAtAction(nameof(GetById), new { id = contractId }, new InstantRentResponse(contractId, paymentId, totalAmount));
+        }
+
         [HttpGet("form-options")]
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]
         public async Task<ActionResult<ContractFormOptionsDto>> GetFormOptions()
@@ -262,4 +349,15 @@ namespace RealEase.WebAPI.Controllers
         private ObjectResult RuleError(BusinessRuleException exception) =>
             StatusCode(exception.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, exception.Message);
     }
+
+    public sealed class InstantRentRequest
+    {
+        public long PropertyId { get; set; }
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public bool AcceptedTerms { get; set; }
+        public string? PaymentMethod { get; set; }
+    }
+
+    public sealed record InstantRentResponse(long ContractId, long? PaymentId, decimal TotalAmount);
 }

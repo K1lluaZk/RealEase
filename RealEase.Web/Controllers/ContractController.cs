@@ -26,15 +26,50 @@ namespace RealEase.Web.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent + "," + UserRoles.Client)]
         public async Task<IActionResult> Index(CancellationToken cancellationToken)
         {
+            var userNames = new Dictionary<Guid, string>();
             try
             {
-                return View(await _api.GetContractsAsync(cancellationToken));
+                var contracts = await _api.GetContractsAsync(cancellationToken);
+                await PopulateUserNamesAsync(userNames, cancellationToken);
+                ViewData["UserNames"] = userNames;
+                return View(contracts);
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
                 _logger.LogWarning(exception, "No se pudieron cargar contratos desde la API.");
                 ViewData["ApiError"] = "No se pudieron cargar los datos. Comprueba que RealEase.API esté activa y que su conexión a la base de datos funcione.";
+                ViewData["UserNames"] = userNames;
                 return View(new List<ContractDto>());
+            }
+        }
+
+        private async Task PopulateUserNamesAsync(Dictionary<Guid, string> userNames, CancellationToken cancellationToken)
+        {
+            try
+            {
+                if (User.IsInRole(UserRoles.Admin))
+                {
+                    foreach (var user in await _api.GetUsersAsync(cancellationToken))
+                    {
+                        var fullName = $"{user.FirstName} {user.LastName}".Trim();
+                        userNames[user.Id] = !string.IsNullOrWhiteSpace(fullName) ? fullName : (user.Email ?? user.Id.ToString()[..8]);
+                    }
+                }
+                else if (User.IsInRole(UserRoles.Agent))
+                {
+                    foreach (var client in await _api.GetContractClientsAsync(cancellationToken))
+                        userNames[client.Id] = !string.IsNullOrWhiteSpace(client.FullName) ? client.FullName : client.Email;
+                    if (Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var agentId) && !string.IsNullOrWhiteSpace(User.Identity?.Name))
+                        userNames[agentId] = User.Identity.Name;
+                }
+                else if (Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var clientId) && !string.IsNullOrWhiteSpace(User.Identity?.Name))
+                {
+                    userNames[clientId] = User.Identity.Name;
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar los nombres de usuario para los contratos.");
             }
         }
 
@@ -51,7 +86,9 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo eliminar el contrato {ContractId} mediante la API.", id);
-                TempData["Error"] = "No se pudo eliminar el contrato. Comprueba si tiene pagos asociados.";
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo eliminar el contrato. Comprueba si tiene pagos asociados."
+                    : exception.Message;
             }
 
             return RedirectToAction(nameof(Index));
@@ -155,6 +192,56 @@ namespace RealEase.Web.Controllers
             }
 
             return RedirectToAction(nameof(Details), new { id = contractId });
+        }
+
+        [Authorize(Roles = UserRoles.Client)]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> InstantRent(
+            long propertyId,
+            DateTime startDate,
+            DateTime endDate,
+            bool acceptedTerms,
+            string? paymentMethod,
+            CancellationToken cancellationToken)
+        {
+            if (propertyId <= 0)
+                return RedirectToAction("Rent", "Home");
+
+            if (!acceptedTerms)
+            {
+                TempData["Error"] = "Debes aceptar las reglas de la propiedad y los términos de alquiler para reservar.";
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
+
+            if (endDate.Date <= startDate.Date)
+            {
+                TempData["Error"] = "La fecha de salida debe ser posterior a la fecha de entrada.";
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
+
+            try
+            {
+                var result = await _api.InstantRentAsync(propertyId, startDate, endDate, acceptedTerms, paymentMethod, cancellationToken);
+                TempData["Success"] = result.PaymentId.HasValue
+                    ? "¡Reserva confirmada y pago registrado! Quedó pendiente de verificación por el agente."
+                    : "¡Reserva creada! Ahora puedes completar tu pago desde el detalle.";
+                return RedirectToAction(nameof(Details), new { id = result.ContractId });
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo completar la reserva rápida para la propiedad {PropertyId}.", propertyId);
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo completar la reserva en este momento."
+                    : exception.Message;
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "La reserva rápida para la propiedad {PropertyId} excedió el tiempo de espera.", propertyId);
+                TempData["Error"] = "El servicio tardó demasiado. Inténtalo nuevamente.";
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
         }
 
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]

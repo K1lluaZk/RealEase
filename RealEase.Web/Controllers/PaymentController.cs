@@ -22,9 +22,13 @@ namespace RealEase.Web.Controllers
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent + "," + UserRoles.Client)]
         public async Task<IActionResult> Index(CancellationToken cancellationToken)
         {
+            var userNames = new Dictionary<Guid, string>();
             try
             {
-                return View(await _api.GetPaymentsAsync(cancellationToken));
+                var payments = await _api.GetPaymentsAsync(cancellationToken);
+                await PopulateUserNamesAsync(userNames, cancellationToken);
+                ViewData["UserNames"] = userNames;
+                return View(payments);
             }
             catch (HttpRequestException exception)
             {
@@ -36,19 +40,50 @@ namespace RealEase.Web.Controllers
                     { } statusCode when (int)statusCode >= 500 => $"La API de RealEase respondió con un error ({(int)statusCode}). Revisa la conexión de la API con la base de datos.",
                     _ => "No se pudo conectar con la API de RealEase. Comprueba que esté activa y que Api:BaseUrl apunte a ella."
                 };
+                ViewData["UserNames"] = userNames;
                 return View(new List<PaymentDto>());
             }
             catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
             {
                 _logger.LogWarning(exception, "La API tardó demasiado al cargar pagos.");
                 ViewData["ApiError"] = "La consulta de pagos superó el tiempo de espera. Inténtalo de nuevo en unos segundos.";
+                ViewData["UserNames"] = userNames;
                 return View(new List<PaymentDto>());
             }
             catch (System.Text.Json.JsonException exception)
             {
                 _logger.LogWarning(exception, "La API devolvió una respuesta de pagos inválida.");
                 ViewData["ApiError"] = "La API devolvió datos de pagos en un formato inesperado.";
+                ViewData["UserNames"] = userNames;
                 return View(new List<PaymentDto>());
+            }
+        }
+
+        private async Task PopulateUserNamesAsync(Dictionary<Guid, string> userNames, CancellationToken cancellationToken)
+        {
+            try
+            {
+                if (User.IsInRole(UserRoles.Admin))
+                {
+                    foreach (var user in await _api.GetUsersAsync(cancellationToken))
+                    {
+                        var fullName = $"{user.FirstName} {user.LastName}".Trim();
+                        userNames[user.Id] = !string.IsNullOrWhiteSpace(fullName) ? fullName : (user.Email ?? user.Id.ToString()[..8]);
+                    }
+                }
+                else if (User.IsInRole(UserRoles.Agent))
+                {
+                    foreach (var client in await _api.GetContractClientsAsync(cancellationToken))
+                        userNames[client.Id] = !string.IsNullOrWhiteSpace(client.FullName) ? client.FullName : client.Email;
+                }
+                else if (Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var clientId) && !string.IsNullOrWhiteSpace(User.Identity?.Name))
+                {
+                    userNames[clientId] = User.Identity.Name;
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar los nombres de usuario para los pagos.");
             }
         }
 
@@ -106,7 +141,9 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo eliminar el pago {PaymentId} mediante la API.", id);
-                TempData["Error"] = "No se pudo eliminar el pago.";
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo eliminar el pago."
+                    : exception.Message;
             }
 
             return RedirectToAction(nameof(Index));

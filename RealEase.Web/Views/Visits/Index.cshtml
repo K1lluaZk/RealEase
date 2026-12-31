@@ -3,6 +3,7 @@
 
 @{
     ViewData["Title"] = "Mis Visitas Agendadas";
+    var propertyTitles = ViewData["PropertyTitles"] as Dictionary<long, string> ?? new();
 }
 
 <div class="container-xl re-page-shell">
@@ -67,7 +68,7 @@
 
                                 <h5 class="fw-bold text-dark mb-2">
                                     <a asp-controller="Properties" asp-action="Details" asp-route-id="@visit.PropertyId" class="text-decoration-none text-dark hover-success">
-                                        Propiedad #@visit.PropertyId
+                                        @(propertyTitles.TryGetValue(visit.PropertyId, out var pTitle) ? pTitle : $"Propiedad #{visit.PropertyId}")
                                     </a>
                                 </h5>
 

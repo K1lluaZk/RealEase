@@ -5,6 +5,7 @@
     ViewData["Title"] = "Gestión de Contratos";
     var activeCount = Model.Count(c => string.Equals(c.Status, "active", StringComparison.OrdinalIgnoreCase) || string.Equals(c.Status, "signed", StringComparison.OrdinalIgnoreCase));
     var totalAmount = Model.Sum(c => c.TotalAmount);
+    var userNames = ViewData["UserNames"] as Dictionary<Guid, string> ?? new();
 }
 
 <div class="container-xl re-page-shell">
@@ -154,11 +155,19 @@
                                     <span class="text-secondary small">Sin propiedad</span>
                                 }
                             </td>
-                            <td class="small text-truncate" style="max-width: 160px;" title="@contract.ClientId">
-                                <i class="bi bi-person text-muted me-1"></i> @(contract.ClientId == Guid.Empty ? "Sin cliente" : contract.ClientId.ToString())
+                            @{
+                                var clientDisplay = contract.ClientId == Guid.Empty
+                                    ? "Sin cliente"
+                                    : userNames.TryGetValue(contract.ClientId, out var cName) ? cName : contract.ClientId.ToString()[..8] + "...";
+                                var agentDisplay = !contract.AgentId.HasValue
+                                    ? "—"
+                                    : userNames.TryGetValue(contract.AgentId.Value, out var aName) ? aName : $"Agente #{contract.AgentId.Value.ToString()[..8]}...";
+                            }
+                            <td class="small text-truncate" style="max-width: 180px;" title="@clientDisplay">
+                                <i class="bi bi-person text-muted me-1"></i> @clientDisplay
                             </td>
-                            <td class="small text-truncate" style="max-width: 160px;">
-                                @(contract.AgentId.HasValue ? $"Agente #{contract.AgentId.Value.ToString().Substring(0, 8)}..." : "—")
+                            <td class="small text-truncate" style="max-width: 180px;" title="@agentDisplay">
+                                @agentDisplay
                             </td>
                             <td class="small text-nowrap">
                                 @contract.StartDate.ToString("dd/MM/yyyy") – @contract.EndDate.ToString("dd/MM/yyyy")
@@ -193,12 +202,21 @@
                                     }
                                     @if (User.IsInRole(UserRoles.Admin))
                                     {
-                                        <form asp-action="DeleteFromApi" asp-route-id="@contract.Id" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este contrato?');">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Eliminar">
+                                        if (normStatus == ContractStatuses.Pending)
+                                        {
+                                            <form asp-action="DeleteFromApi" asp-route-id="@contract.Id" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este contrato pendiente sin pagos?');">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Eliminar contrato pendiente">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 opacity-50" disabled title="Solo se pueden eliminar contratos pendientes sin pagos asociados. Usa Editar para cancelar.">
                                                 <i class="bi bi-trash"></i>
                                             </button>
-                                        </form>
+                                        }
                                     }
                                 </div>
                             </td>

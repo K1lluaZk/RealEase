@@ -31,6 +31,22 @@
                     </div>
                 </div>
 
+                @{
+                    var bookedDates = ViewData["BookedDates"] as List<RealEase.Application.Dtos.Contract.BookedDateRangeDto> ?? new();
+                }
+                @if (bookedDates.Count > 0)
+                {
+                    <div class="alert alert-warning rounded-4 small mb-3">
+                        <strong><i class="bi bi-calendar-x me-1"></i> Fechas ya reservadas (elige una fecha libre):</strong>
+                        <ul class="mb-0 mt-1 ps-3">
+                            @foreach (var range in bookedDates)
+                            {
+                                <li>@range.StartDate.ToString("dd/MM/yyyy") – @range.EndDate.ToString("dd/MM/yyyy")</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
                 <form id="createVisitForm" class="d-grid gap-3">
                     @Html.AntiForgeryToken()
                     <input type="hidden" id="propertyIdInput" value="@Model.PropertyId" />

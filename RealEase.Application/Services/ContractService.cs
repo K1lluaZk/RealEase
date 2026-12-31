@@ -43,6 +43,17 @@ namespace RealEase.Application.Services
             return (await MapWithPropertiesAsync([contract]))[0];
         }
 
+        public async Task<List<BookedDateRangeDto>> GetBookedRangesAsync(long propertyId) =>
+            (await _contractRepository.GetBookedRangesAsync(propertyId))
+                .Select(range => new BookedDateRangeDto(range.StartDate, range.EndDate))
+                .ToList();
+
+        public Task<bool> IsDateBlockedByContractAsync(long propertyId, DateTime dateUtc) =>
+            _contractRepository.IsDateBlockedAsync(propertyId, NormalizeUtc(dateUtc));
+
+        public Task<bool> HasActiveContractAsync(long propertyId) =>
+            _contractRepository.HasActiveContractAsync(propertyId, null);
+
         public async Task<long> AddContractAsync(ContractDto dto, string? listingType = null)
         {
             try
@@ -50,6 +61,7 @@ namespace RealEase.Application.Services
                 await _unitOfWork.BeginTransactionAsync();
 
                 await _contractRepository.LockPropertyAsync(dto.PropertyId);
+                await EnsurePropertyNotSoldAsync(dto.PropertyId);
                 var contractType = await ResolveContractTypeAsync(dto.PropertyId, listingType, dto.ContractType);
                 if (contractType == ContractTypes.Sale)
                 {
@@ -127,10 +139,13 @@ namespace RealEase.Application.Services
                      contract.TotalAmount != dto.TotalAmount) && await _contractRepository.HasPaymentsAsync(dto.Id))
                     throw new BusinessRuleException("No se pueden cambiar las condiciones de un contrato con pagos.", true);
 
-                if (ContractStatuses.Normalize(dto.Status) != ContractStatuses.Cancelled)
+                var targetStatus = ContractStatuses.Normalize(dto.Status) ?? contract.Status;
+                string resolvedContractType = ContractTypes.Rent;
+                if (targetStatus != ContractStatuses.Cancelled)
                 {
-                    var contractType = await ResolveContractTypeAsync(dto.PropertyId, listingType, dto.ContractType);
-                    if (contractType == ContractTypes.Sale)
+                    await EnsurePropertyNotSoldAsync(dto.PropertyId, allowSamePropertyId: contract.PropertyId);
+                    resolvedContractType = await ResolveContractTypeAsync(dto.PropertyId, listingType, dto.ContractType);
+                    if (resolvedContractType == ContractTypes.Sale)
                     {
                         if (await _contractRepository.HasActiveContractAsync(dto.PropertyId, dto.Id))
                             throw new BusinessRuleException("Esta propiedad en venta ya tiene un contrato de compraventa vigente.", true);
@@ -150,9 +165,12 @@ namespace RealEase.Application.Services
                     contract.EndDate = NormalizeUtc(dto.EndDate);
                 }
                 contract.TotalAmount = dto.TotalAmount;
-                contract.Status = ContractStatuses.Normalize(dto.Status);
+                contract.Status = targetStatus;
 
                 await _contractRepository.UpdateAsync(contract);
+                if (resolvedContractType == ContractTypes.Sale && targetStatus is ContractStatuses.Signed or ContractStatuses.Active)
+                    await _contractRepository.SetPropertyStatusAsync(dto.PropertyId, PropertyStatuses.Sold);
+
                 await _unitOfWork.CompleteAsync();
                 await _unitOfWork.CommitTransactionAsync();
                 return true;
@@ -208,6 +226,19 @@ namespace RealEase.Application.Services
         {
             var contracts = await _contractRepository.GetFilteredContractsAsync(startdate, propertyid, status);
             return await MapWithPropertiesAsync(contracts);
+        }
+
+        private async Task EnsurePropertyNotSoldAsync(long propertyId, long? allowSamePropertyId = null)
+        {
+            if (propertyId <= 0 || allowSamePropertyId == propertyId)
+                return;
+
+            var properties = await _contractRepository.GetPropertiesByIdsAsync([propertyId]);
+            if (properties.TryGetValue(propertyId, out var property) &&
+                PropertyStatuses.Normalize(property.Status) == PropertyStatuses.Sold)
+            {
+                throw new BusinessRuleException("Esta propiedad ya fue vendida y no admite nuevos contratos ni alquileres.", true);
+            }
         }
 
         private async Task<string> ResolveContractTypeAsync(long propertyId, string? explicitListingType, string? dtoContractType)

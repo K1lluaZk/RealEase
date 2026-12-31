@@ -1,4 +1,6 @@
 @using RealEase.Application.Dtos.Visit
+@using RealEase.Application.Dtos.Property
+@using RealEase.Domain.Models
 @using RealEase.Web.Helpers
 @model List<VisitDto>
 
@@ -6,6 +8,8 @@
     ViewData["Title"] = "Agenda de Citas y Visitas";
     var upcoming = ViewData["UpcomingVisits"] as List<VisitDto> ?? new List<VisitDto>();
     var past = ViewData["PastVisits"] as List<VisitDto> ?? new List<VisitDto>();
+    var propertyMap = ViewData["PropertyMap"] as Dictionary<long, PropertyDto> ?? new Dictionary<long, PropertyDto>();
+    var userNames = ViewData["UserNames"] as Dictionary<Guid, string> ?? new Dictionary<Guid, string>();
     var upcomingCount = (int)(ViewData["UpcomingCount"] ?? 0);
     var totalCount = (int)(ViewData["TotalCount"] ?? 0);
 }
@@ -93,6 +97,15 @@
 </div>
 
 <div class="container-xl pb-5">
+    @if (TempData["Success"] is string successMsg)
+    {
+        <div class="alert alert-success rounded-4 shadow-sm mb-4"><i class="bi bi-check-circle-fill me-2"></i>@successMsg</div>
+    }
+    @if (TempData["Error"] is string errorMsg)
+    {
+        <div class="alert alert-danger rounded-4 shadow-sm mb-4"><i class="bi bi-exclamation-triangle-fill me-2"></i>@errorMsg</div>
+    }
+
     <!-- Tabs Navigation -->
     <ul class="nav nav-pills mb-4 gap-2 bg-light p-2 rounded-4 d-inline-flex border" id="visitsTab" role="tablist">
         <li class="nav-item" role="presentation">
@@ -132,42 +145,59 @@
                 <div class="row g-3">
                     @foreach (var visit in upcoming)
                     {
-                        var statusBadgeClass = visit.Status?.ToLower() switch {
-                            "confirmed" or "confirmada" => "bg-success-subtle text-success",
-                            "pending" or "pendiente" => "bg-warning-subtle text-warning-emphasis",
-                            "completed" or "completada" => "bg-primary-subtle text-primary",
+                        var normStatus = VisitStatuses.Normalize(visit.Status) ?? VisitStatuses.Pending;
+                        var statusBadgeClass = normStatus switch {
+                            VisitStatuses.Confirmed => "bg-success-subtle text-success",
+                            VisitStatuses.Pending => "bg-warning-subtle text-warning-emphasis",
+                            VisitStatuses.Completed => "bg-primary-subtle text-primary",
                             _ => "bg-light text-secondary"
                         };
+                        var statusLabel = normStatus switch {
+                            VisitStatuses.Confirmed => "Confirmada",
+                            VisitStatuses.Pending => "Pendiente",
+                            VisitStatuses.Completed => "Completada",
+                            VisitStatuses.Cancelled => "Cancelada",
+                            _ => "Programada"
+                        };
+                        propertyMap.TryGetValue(visit.PropertyId, out var propInfo);
+                        var isRentProp = propInfo != null && !string.Equals(propInfo.ListingType, "sale", StringComparison.OrdinalIgnoreCase);
 
                         <div class="col-lg-6">
                             <div class="card border-0 shadow-sm visit-card bg-white p-3 h-100">
                                 <div class="d-flex align-items-start gap-3">
                                     <!-- Date box -->
                                     <div class="date-badge-box flex-shrink-0">
-                                        <div class="text-uppercase fw-bold small text-success" style="font-size: 0.72rem;">@visit.VisitDate.ToString("MMM")</div>
-                                        <div class="fs-3 fw-bolder text-dark lh-1 my-1">@visit.VisitDate.Day</div>
-                                        <div class="text-secondary small" style="font-size: 0.75rem;">@visit.VisitDate.ToString("yyyy")</div>
+                                        <div class="text-uppercase fw-bold small text-success" style="font-size: 0.72rem;">@visit.VisitDate.ToLocalTime().ToString("MMM")</div>
+                                        <div class="fs-3 fw-bolder text-dark lh-1 my-1">@visit.VisitDate.ToLocalTime().Day</div>
+                                        <div class="text-secondary small" style="font-size: 0.75rem;">@visit.VisitDate.ToLocalTime().ToString("yyyy")</div>
                                     </div>
 
                                     <!-- Content info -->
                                     <div class="flex-grow-1">
-                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="badge @statusBadgeClass rounded-pill fw-semibold px-2 py-1 small">
-                                                @(string.IsNullOrWhiteSpace(visit.Status) ? "Programada" : visit.Status)
-                                            </span>
+                                        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
+                                            <div class="d-flex align-items-center gap-1.5">
+                                                <span class="badge @statusBadgeClass rounded-pill fw-semibold px-2 py-1 small">@statusLabel</span>
+                                                @if (propInfo != null)
+                                                {
+                                                    <span class="badge @(isRentProp ? "bg-success-subtle text-success" : "bg-primary-subtle text-primary") rounded-pill px-2 py-1 small">
+                                                        @(isRentProp ? "Alquiler" : "Venta")
+                                                    </span>
+                                                }
+                                            </div>
                                             <span class="text-secondary small fw-medium">
-                                                <i class="bi bi-clock me-1 text-success"></i>@visit.VisitDate.ToString("hh:mm tt")
+                                                <i class="bi bi-clock me-1 text-success"></i>@visit.VisitDate.ToLocalTime().ToString("hh:mm tt")
                                             </span>
                                         </div>
 
                                         <h6 class="fw-bold text-dark mb-1">
-                                            <i class="bi bi-building text-success me-1"></i> Propiedad #@visit.PropertyId
+                                            <i class="bi bi-building text-success me-1"></i>
+                                            @(propInfo?.Title ?? $"Propiedad #{visit.PropertyId}")
                                         </h6>
 
                                         <p class="text-secondary small mb-2">
                                             <i class="bi bi-person text-secondary me-1"></i>
-                                            <span class="text-muted">Cliente ID:</span> 
-                                            <span class="font-monospace">@visit.UserId.ToString().Substring(0, 8)...</span>
+                                            <span class="text-muted">Cliente:</span>
+                                            <span>@(userNames.TryGetValue(visit.UserId, out var vClientName) ? vClientName : visit.UserId.ToString()[..8] + "...")</span>
                                         </p>
 
                                         @if (!string.IsNullOrWhiteSpace(visit.Notes))
@@ -178,12 +208,51 @@
                                             </div>
                                         }
 
-                                        <div class="d-flex gap-2 pt-1 border-top">
-                                            <a asp-controller="Properties" asp-action="Details" asp-route-id="@visit.PropertyId" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold">
-                                                <i class="bi bi-eye me-1"></i> Ver Propiedad
+                                        <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                                            @if (normStatus == VisitStatuses.Pending)
+                                            {
+                                                <form asp-controller="Agent" asp-action="UpdateVisitStatus" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@visit.Id" />
+                                                    <input type="hidden" name="status" value="@VisitStatuses.Confirmed" />
+                                                    <button type="submit" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
+                                                        <i class="bi bi-check2-circle me-1"></i> Confirmar
+                                                    </button>
+                                                </form>
+                                            }
+                                            @if (normStatus == VisitStatuses.Confirmed)
+                                            {
+                                                <form asp-controller="Agent" asp-action="UpdateVisitStatus" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@visit.Id" />
+                                                    <input type="hidden" name="status" value="@VisitStatuses.Completed" />
+                                                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+                                                        <i class="bi bi-check2-all me-1"></i> Completar
+                                                    </button>
+                                                </form>
+                                            }
+                                            @if (normStatus == VisitStatuses.Confirmed || normStatus == VisitStatuses.Completed)
+                                            {
+                                                <a asp-controller="Contracts" asp-action="Create" asp-route-propertyId="@visit.PropertyId" asp-route-clientId="@visit.UserId" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+                                                    <i class="bi bi-file-earmark-plus me-1"></i> Crear contrato
+                                                </a>
+                                            }
+                                            @if (normStatus == VisitStatuses.Pending || normStatus == VisitStatuses.Confirmed)
+                                            {
+                                                <form asp-controller="Agent" asp-action="UpdateVisitStatus" method="post" class="d-inline" onsubmit="return confirm('¿Cancelar esta visita?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@visit.Id" />
+                                                    <input type="hidden" name="status" value="@VisitStatuses.Cancelled" />
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-2.5">
+                                                        <i class="bi bi-x-lg"></i>
+                                                    </button>
+                                                </form>
+                                            }
+                                            <a asp-controller="Visits" asp-action="Edit" asp-route-id="@visit.Id" class="btn btn-light border btn-sm rounded-pill px-2.5 text-secondary" title="Editar visita">
+                                                <i class="bi bi-pencil"></i>
                                             </a>
-                                            <a href="mailto:soporte@realease.com?subject=Cita%20Propiedad%20@visit.PropertyId" class="btn btn-light btn-sm rounded-pill px-3 text-secondary">
-                                                <i class="bi bi-envelope me-1"></i> Contactar
+                                            <a asp-controller="Properties" asp-action="Details" asp-route-id="@visit.PropertyId" class="btn btn-outline-success btn-sm rounded-pill px-2.5" title="Ver propiedad">
+                                                <i class="bi bi-eye"></i>
                                             </a>
                                         </div>
                                     </div>
@@ -208,27 +277,30 @@
                 <div class="row g-3">
                     @foreach (var visit in past)
                     {
-                        var isCancelled = string.Equals(visit.Status, "cancelled", StringComparison.OrdinalIgnoreCase);
+                        var normPast = VisitStatuses.Normalize(visit.Status);
+                        var isCancelled = normPast == VisitStatuses.Cancelled;
+                        var isCompleted = normPast == VisitStatuses.Completed;
+                        propertyMap.TryGetValue(visit.PropertyId, out var pastPropInfo);
 
                         <div class="col-lg-6">
-                            <div class="card border-0 shadow-sm visit-card bg-white p-3 h-100 opacity-75">
+                            <div class="card border-0 shadow-sm visit-card bg-white p-3 h-100 @(isCancelled ? "opacity-75" : "")">
                                 <div class="d-flex align-items-start gap-3">
                                     <div class="date-badge-box flex-shrink-0 bg-light border-light-subtle">
-                                        <div class="text-uppercase fw-bold small text-muted" style="font-size: 0.72rem;">@visit.VisitDate.ToString("MMM")</div>
-                                        <div class="fs-4 fw-bolder text-secondary lh-1 my-1">@visit.VisitDate.Day</div>
-                                        <div class="text-secondary small" style="font-size: 0.75rem;">@visit.VisitDate.ToString("yyyy")</div>
+                                        <div class="text-uppercase fw-bold small text-muted" style="font-size: 0.72rem;">@visit.VisitDate.ToLocalTime().ToString("MMM")</div>
+                                        <div class="fs-4 fw-bolder text-secondary lh-1 my-1">@visit.VisitDate.ToLocalTime().Day</div>
+                                        <div class="text-secondary small" style="font-size: 0.75rem;">@visit.VisitDate.ToLocalTime().ToString("yyyy")</div>
                                     </div>
 
                                     <div class="flex-grow-1">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="badge @(isCancelled ? "bg-danger-subtle text-danger" : "bg-secondary-subtle text-secondary") rounded-pill px-2 py-1 small">
-                                                @(isCancelled ? "Cancelada" : "Finalizada")
+                                            <span class="badge @(isCancelled ? "bg-danger-subtle text-danger" : isCompleted ? "bg-primary-subtle text-primary" : "bg-secondary-subtle text-secondary") rounded-pill px-2 py-1 small">
+                                                @(isCancelled ? "Cancelada" : isCompleted ? "Completada" : "Finalizada")
                                             </span>
-                                            <span class="text-muted small">@visit.VisitDate.ToString("hh:mm tt")</span>
+                                            <span class="text-muted small">@visit.VisitDate.ToLocalTime().ToString("hh:mm tt")</span>
                                         </div>
 
                                         <h6 class="fw-semibold text-dark mb-1">
-                                            Propiedad #@visit.PropertyId
+                                            @(pastPropInfo?.Title ?? $"Propiedad #{visit.PropertyId}")
                                         </h6>
 
                                         @if (!string.IsNullOrWhiteSpace(visit.Notes))
@@ -236,9 +308,17 @@
                                             <p class="text-muted small mb-2 fst-italic">"@visit.Notes"</p>
                                         }
 
-                                        <a asp-controller="Properties" asp-action="Details" asp-route-id="@visit.PropertyId" class="btn btn-sm btn-link text-decoration-none text-success p-0 fw-semibold">
-                                            Ver detalle de la propiedad &rarr;
-                                        </a>
+                                        <div class="d-flex flex-wrap align-items-center gap-3">
+                                            <a asp-controller="Properties" asp-action="Details" asp-route-id="@visit.PropertyId" class="btn btn-sm btn-link text-decoration-none text-success p-0 fw-semibold">
+                                                Ver propiedad &rarr;
+                                            </a>
+                                            @if (isCompleted)
+                                            {
+                                                <a asp-controller="Contracts" asp-action="Create" asp-route-propertyId="@visit.PropertyId" asp-route-clientId="@visit.UserId" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                                                    <i class="bi bi-file-earmark-plus me-1"></i> Crear contrato
+                                                </a>
+                                            }
+                                        </div>
                                     </div>
                                 </div>
                             </div>

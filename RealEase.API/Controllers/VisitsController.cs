@@ -18,12 +18,14 @@ namespace RealEase.WebAPI.Controllers
         private readonly VisitService _visitService;
         private readonly PropertyService _propertyService;
         private readonly UserService _userService;
+        private readonly ContractService _contractService;
 
-        public VisitsController(VisitService visitService, PropertyService propertyService, UserService userService)
+        public VisitsController(VisitService visitService, PropertyService propertyService, UserService userService, ContractService contractService)
         {
             _visitService = visitService;
             _propertyService = propertyService;
             _userService = userService;
+            _contractService = contractService;
         }
 
         [HttpGet]
@@ -54,9 +56,9 @@ namespace RealEase.WebAPI.Controllers
         {
             var property = await _propertyService.GetPublicListingByIdAsync(dto.PropertyId);
             if (property is null)
-                return NotFound("Propiedad no encontrada.");
-            if (!string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase))
-                return BadRequest("Solo se pueden agendar visitas para propiedades en venta.");
+                return NotFound("Propiedad no encontrada o no disponible.");
+            if (PropertyStatuses.Normalize(property.Status) == PropertyStatuses.Sold)
+                return Conflict("Esta propiedad ya fue vendida y no admite visitas.");
 
             if (User.IsInRole(UserRoles.Client))
             {
@@ -78,6 +80,12 @@ namespace RealEase.WebAPI.Controllers
 
             if (dto.VisitDate == default || ToUtc(dto.VisitDate) <= DateTime.UtcNow)
                 return BadRequest("La visita debe programarse para una fecha y hora futuras.");
+
+            var isSale = string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase);
+            if (isSale && await _contractService.HasActiveContractAsync(dto.PropertyId))
+                return Conflict("Esta propiedad en venta ya tiene un contrato vigente y no admite nuevas visitas.");
+            if (!isSale && await _contractService.IsDateBlockedByContractAsync(dto.PropertyId, ToUtc(dto.VisitDate)))
+                return Conflict("La propiedad está alquilada en esa fecha. Elige otra fecha libre para tu visita.");
 
             if (await _visitService.HasScheduleConflictAsync(dto.PropertyId, dto.VisitDate))
                 return Conflict("Ya hay una visita programada para esa propiedad en un horario cercano. Elige otra hora.");
@@ -119,12 +127,21 @@ namespace RealEase.WebAPI.Controllers
                 return BadRequest("La visita requiere una fecha.");
 
             var property = await _propertyService.GetPropertyByIdAsync(dto.PropertyId);
-            if (property is null || !string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase))
-                return BadRequest("La visita debe estar asociada a una propiedad en venta.");
+            if (property is null)
+                return BadRequest("La propiedad asociada a la visita no existe.");
             if (!await IsActiveClientAsync(dto.UserId))
                 return BadRequest("La visita requiere una cuenta cliente activa.");
-            if (VisitStatuses.Normalize(dto.Status) is VisitStatuses.Pending or VisitStatuses.Confirmed && ToUtc(dto.VisitDate) <= DateTime.UtcNow)
-                return BadRequest("La visita debe programarse para una fecha y hora futuras.");
+            var targetStatus = VisitStatuses.Normalize(dto.Status);
+            if (targetStatus is VisitStatuses.Pending or VisitStatuses.Confirmed)
+            {
+                if (PropertyStatuses.Normalize(property.Status) == PropertyStatuses.Sold)
+                    return Conflict("Esta propiedad ya fue vendida y no admite visitas activas.");
+                if (ToUtc(dto.VisitDate) <= DateTime.UtcNow)
+                    return BadRequest("La visita debe programarse para una fecha y hora futuras.");
+                if (!string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase) &&
+                    await _contractService.IsDateBlockedByContractAsync(dto.PropertyId, ToUtc(dto.VisitDate)))
+                    return Conflict("La propiedad está alquilada en esa fecha. Elige otra fecha libre para la visita.");
+            }
 
             if (VisitStatuses.Normalize(dto.Status) != VisitStatuses.Cancelled &&
                 await _visitService.HasScheduleConflictAsync(dto.PropertyId, dto.VisitDate, dto.Id))

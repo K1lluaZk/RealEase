@@ -47,6 +47,25 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
     public Task<VisitDto?> GetVisitAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<VisitDto>($"api/Visits/{id}", cancellationToken);
     public Task<ContractDto?> GetContractAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<ContractDto>($"api/Contracts/{id}", cancellationToken);
     public Task<ContractBalanceDto?> GetContractBalanceAsync(long contractId, CancellationToken cancellationToken = default) => GetOptionalAsync<ContractBalanceDto>($"api/Contracts/{contractId}/balance", cancellationToken);
+    public async Task<List<BookedDateRangeDto>> GetBookedDatesAsync(long propertyId, CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<BookedDateRangeDto>>($"api/Contracts/booked-dates/{propertyId}", cancellationToken) ?? [];
+
+    public Task<InstantRentApiResponse> InstantRentAsync(
+        long propertyId,
+        DateTime startDate,
+        DateTime endDate,
+        bool acceptedTerms,
+        string? paymentMethod,
+        CancellationToken cancellationToken = default) =>
+        PostAsync<object, InstantRentApiResponse>("api/Contracts/instant-rent", new
+        {
+            PropertyId = propertyId,
+            StartDate = startDate,
+            EndDate = endDate,
+            AcceptedTerms = acceptedTerms,
+            PaymentMethod = paymentMethod
+        }, cancellationToken);
+
     public Task<PaymentDto?> GetPaymentAsync(long id, CancellationToken cancellationToken = default) => GetOptionalAsync<PaymentDto>($"api/Payments/{id}", cancellationToken);
 
     public Task<long> SubmitClientPaymentAsync(long contractId, decimal amount, string paymentMethod, CancellationToken cancellationToken = default) =>
@@ -78,6 +97,9 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
 
     public async Task<List<ContractClientDto>> GetContractClientsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<ContractClientDto>>("api/Contracts/clients", cancellationToken) ?? [];
+
+    public async Task<List<UserDto>> GetUsersAsync(CancellationToken cancellationToken = default) =>
+        await httpClient.GetFromJsonAsync<List<UserDto>>("api/Users", cancellationToken) ?? [];
 
     public async Task<List<PaymentDto>> GetPaymentsAsync(CancellationToken cancellationToken = default) =>
         await httpClient.GetFromJsonAsync<List<PaymentDto>>("api/Payments", cancellationToken) ?? [];
@@ -164,3 +186,5 @@ public sealed class RealEaseApiClient(HttpClient httpClient, IHttpClientFactory?
         throw new HttpRequestException(message, null, response.StatusCode);
     }
 }
+
+public sealed record InstantRentApiResponse(long ContractId, long? PaymentId, decimal TotalAmount);

@@ -227,6 +227,9 @@ public sealed class ClientAndPaymentFlowTests
         public Task LockPropertyAsync(long propertyId) => Task.CompletedTask;
         public Task<bool> HasOverlapAsync(long propertyId, DateTime start, DateTime end, long? excludeId) => Task.FromResult(false);
         public Task<bool> HasActiveContractAsync(long propertyId, long? excludeId) => Task.FromResult(false);
+        public Task<bool> IsDateBlockedAsync(long propertyId, DateTime dateUtc) => Task.FromResult(false);
+        public Task<List<(DateTime StartDate, DateTime EndDate)>> GetBookedRangesAsync(long propertyId) => Task.FromResult(new List<(DateTime, DateTime)>());
+        public Task SetPropertyStatusAsync(long propertyId, string status) => Task.CompletedTask;
         public Task<bool> HasPaymentsAsync(long contractId) => Task.FromResult(false);
         public Task<Dictionary<long, Property>> GetPropertiesByIdsAsync(IEnumerable<long> propertyIds) => Task.FromResult(new Dictionary<long, Property>());
         public Task<List<Contract>> GetByClientIdAsync(Guid clientId) => Task.FromResult(new List<Contract>());

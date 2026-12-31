@@ -47,6 +47,35 @@ namespace RealEase.Infrastructure.Repositories
                 (excludeId == null || contract.Id != excludeId) &&
                 (contract.Status == null || contract.Status.ToLower() != "cancelled"));
 
+        public Task<bool> IsDateBlockedAsync(long propertyId, DateTime dateUtc)
+        {
+            var dayStart = DateTime.SpecifyKind(dateUtc.Date, DateTimeKind.Utc);
+            var dayEnd = dayStart.AddDays(1);
+            return _dbSet.AsNoTracking().AnyAsync(contract => contract.PropertyId == propertyId &&
+                (contract.Status == null || contract.Status.ToLower() != "cancelled") &&
+                contract.StartDate < dayEnd && dayStart < contract.EndDate);
+        }
+
+        public async Task<List<(DateTime StartDate, DateTime EndDate)>> GetBookedRangesAsync(long propertyId)
+        {
+            var now = DateTime.UtcNow.Date;
+            var ranges = await _dbSet.AsNoTracking()
+                .Where(contract => contract.PropertyId == propertyId &&
+                    (contract.Status == null || contract.Status.ToLower() != "cancelled") &&
+                    contract.EndDate >= now)
+                .OrderBy(contract => contract.StartDate)
+                .Select(contract => new { contract.StartDate, contract.EndDate })
+                .ToListAsync();
+            return ranges.Select(r => (r.StartDate, r.EndDate)).ToList();
+        }
+
+        public async Task SetPropertyStatusAsync(long propertyId, string status)
+        {
+            var property = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId);
+            if (property is not null)
+                property.Status = status;
+        }
+
         public Task<bool> HasPaymentsAsync(long contractId) =>
             _context.Payments.AsNoTracking().AnyAsync(payment => payment.ContractId == contractId);
 
