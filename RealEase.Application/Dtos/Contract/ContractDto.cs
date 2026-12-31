@@ -26,4 +26,6 @@ namespace RealEase.Application.Dtos.Contract
         public string? PropertyCity { get; set; }
         public decimal? PropertyUnitPrice { get; set; }
     }
+
+    public sealed record BookedDateRangeDto(DateTime StartDate, DateTime EndDate);
 }

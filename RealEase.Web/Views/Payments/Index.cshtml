@@ -196,12 +196,21 @@
                                         <a asp-action="Edit" asp-route-id="@payment.Id" class="btn btn-sm btn-outline-success rounded-pill px-2.5" title="Editar">
                                             <i class="bi bi-pencil"></i>
                                         </a>
-                                        <form asp-action="DeleteFromApi" asp-route-id="@payment.Id" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este pago?');">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Eliminar">
+                                        @if (isPending)
+                                        {
+                                            <form asp-action="DeleteFromApi" asp-route-id="@payment.Id" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este pago pendiente?');">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Eliminar pago pendiente">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 opacity-50" disabled title="Solo se pueden eliminar pagos pendientes. Los pagos procesados se conservan por auditoría.">
                                                 <i class="bi bi-trash"></i>
                                             </button>
-                                        </form>
+                                        }
                                     }
                                 </div>
                             </td>

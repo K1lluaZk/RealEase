@@ -92,7 +92,20 @@ namespace RealEase.Web.Controllers
         public async Task<IActionResult> Details(long id, CancellationToken cancellationToken)
         {
             var dto = await _api.GetPropertyAsync(id, cancellationToken);
-            return dto == null ? NotFound() : View(ToEntity(dto));
+            if (dto == null)
+                return NotFound();
+
+            try
+            {
+                ViewData["BookedDates"] = await _api.GetBookedDatesAsync(id, cancellationToken);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar las fechas ocupadas para la propiedad {PropertyId}.", id);
+                ViewData["BookedDates"] = new List<RealEase.Application.Dtos.Contract.BookedDateRangeDto>();
+            }
+
+            return View(ToEntity(dto));
         }
 
         [HttpGet]

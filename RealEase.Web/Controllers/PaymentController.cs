@@ -106,7 +106,9 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo eliminar el pago {PaymentId} mediante la API.", id);
-                TempData["Error"] = "No se pudo eliminar el pago.";
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo eliminar el pago."
+                    : exception.Message;
             }
 
             return RedirectToAction(nameof(Index));

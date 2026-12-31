@@ -6,7 +6,9 @@
 @{
     ViewData["Title"] = Model.Title;
     var isSale = string.Equals(Model.ListingType, "sale", StringComparison.OrdinalIgnoreCase);
+    var isSold = PropertyStatuses.Normalize(Model.Status) == PropertyStatuses.Sold;
     var price = isSale ? Model.SalePrice : Model.PricePerNight;
+    var bookedDates = ViewData["BookedDates"] as List<RealEase.Application.Dtos.Contract.BookedDateRangeDto> ?? new();
     var gallery = PropertyImageHelper.GetGallery(Model.Images, Model.Id);
     var mainImage = gallery.FirstOrDefault() ?? PropertyImageHelper.GetImageUrl(null, Model.Id, Model.PropertyType);
     var secondaryImages = gallery.Skip(1).Take(2).ToList();
@@ -270,46 +272,155 @@
                         </div>
                     }
 
-                    @if (!isSale)
+                    @if (TempData["Success"] is string okMsg)
                     {
-                        <!-- Rent Inquiry Form -->
+                        <div class="alert alert-success rounded-4 small mb-3" role="alert">
+                            <i class="bi bi-check-circle-fill me-1"></i> @okMsg
+                        </div>
+                    }
+                    @if (TempData["Error"] is string errMsg)
+                    {
+                        <div class="alert alert-danger rounded-4 small mb-3" role="alert">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i> @errMsg
+                        </div>
+                    }
+
+                    @if (isSold)
+                    {
+                        <div class="alert alert-secondary rounded-4 small mb-3" role="alert">
+                            <i class="bi bi-lock-fill me-1"></i> <strong>Propiedad vendida.</strong> Este inmueble ya fue comprado y no admite alquileres ni nuevas visitas.
+                        </div>
+                    }
+                    else if (!isSale)
+                    {
+                        <!-- Instant Rent (Airbnb-style) -->
                         <div class="mb-3">
-                            <h5 class="fw-bold text-dark mb-1">¿Te interesa alquilar?</h5>
-                            <p class="text-secondary small mb-3">Envíanos tus datos y el agente a cargo te contactará de inmediato con disponibilidad y requisitos.</p>
+                            <h5 class="fw-bold text-dark mb-1">Reserva rápida</h5>
+                            <p class="text-secondary small mb-2">Elige tus fechas libres, acepta las reglas de la propiedad y registra tu pago sin esperar un contrato manual.</p>
                         </div>
 
-                        <form asp-controller="Home" asp-action="ContactAgent" method="post" class="d-grid gap-2.5">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="Intent" value="rent" />
-                            <input type="hidden" name="PropertyId" value="@Model.Id" />
-                            <input type="hidden" name="ReturnUrl" value="@Url.Action("Details", "Properties", new { id = Model.Id })" />
-
-                            <div>
-                                <label class="form-label small fw-bold text-dark" for="inquiryName">Nombre completo</label>
-                                <input id="inquiryName" name="Name" value="@(User.Identity?.IsAuthenticated == true ? User.Identity.Name : "")" class="form-control rounded-pill bg-light border" placeholder="Tu nombre" required maxlength="120" />
+                        @if (bookedDates.Count > 0)
+                        {
+                            <div class="alert alert-warning rounded-4 small py-2 px-3 mb-3">
+                                <strong><i class="bi bi-calendar-x me-1"></i> Fechas ocupadas:</strong>
+                                <div class="mt-1">
+                                    @foreach (var range in bookedDates)
+                                    {
+                                        <span class="badge bg-white text-dark border me-1 mb-1">@range.StartDate.ToString("dd/MM") – @range.EndDate.ToString("dd/MM/yyyy")</span>
+                                    }
+                                </div>
                             </div>
+                        }
 
-                            <div>
-                                <label class="form-label small fw-bold text-dark" for="inquiryPhone">Teléfono / WhatsApp</label>
-                                <input id="inquiryPhone" name="PhoneNumber" type="tel" class="form-control rounded-pill bg-light border" placeholder="(809) 000-0000" required maxlength="40" />
+                        @if (User.IsInRole(UserRoles.Client))
+                        {
+                            <form asp-controller="Contracts" asp-action="InstantRent" method="post" class="d-grid gap-2.5 mb-3" id="instantRentForm">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="propertyId" value="@Model.Id" />
+
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold text-dark" for="rentStartDate">Entrada</label>
+                                        <input id="rentStartDate" name="startDate" type="date" class="form-control rounded-pill bg-light border px-3" required />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-bold text-dark" for="rentEndDate">Salida</label>
+                                        <input id="rentEndDate" name="endDate" type="date" class="form-control rounded-pill bg-light border px-3" required />
+                                    </div>
+                                </div>
+
+                                <div id="rentEstimateBox" class="p-2.5 rounded-3 bg-light border small d-none">
+                                    <div class="d-flex justify-content-between">
+                                        <span class="text-secondary" id="rentNightsLabel">0 noches</span>
+                                        <strong class="text-success" id="rentTotalLabel">$0</strong>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="form-label small fw-bold text-dark" for="rentPaymentMethod">Método de pago</label>
+                                    <select id="rentPaymentMethod" name="paymentMethod" class="form-select rounded-pill bg-light border px-3" required>
+                                        <option value="Transferencia bancaria">Transferencia bancaria</option>
+                                        <option value="Tarjeta de crédito / débito">Tarjeta de crédito / débito</option>
+                                        <option value="Efectivo">Efectivo</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-check small mt-1">
+                                    <input class="form-check-input" type="checkbox" value="true" id="acceptedTermsCheck" name="acceptedTerms" required />
+                                    <label class="form-check-label text-secondary" for="acceptedTermsCheck">
+                                        Acepto las reglas de la propiedad y los <a asp-controller="Home" asp-action="Terms" target="_blank" class="text-success fw-semibold">términos de alquiler</a>.
+                                    </label>
+                                </div>
+
+                                <button type="submit" class="btn btn-success btn-lg rounded-pill fw-bold w-100 mt-1 shadow-sm">
+                                    <i class="bi bi-lightning-charge-fill me-1"></i> Reservar y registrar pago
+                                </button>
+                            </form>
+                        }
+                        else if (User.Identity?.IsAuthenticated != true)
+                        {
+                            <div class="d-grid gap-2 mb-3">
+                                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Details", "Properties", new { id = Model.Id })" class="btn btn-success btn-lg rounded-pill fw-bold shadow-sm">
+                                    <i class="bi bi-lightning-charge-fill me-1"></i> Inicia sesión para reservar
+                                </a>
                             </div>
+                        }
 
-                            <div>
-                                <label class="form-label small fw-bold text-dark" for="inquiryEmail">Correo electrónico</label>
-                                <input id="inquiryEmail" name="Email" type="email" value="@(User.Identity?.IsAuthenticated == true ? User.FindFirstValue(ClaimTypes.Email) : "")" class="form-control rounded-pill bg-light border" placeholder="tucorreo@ejemplo.com" required maxlength="254" />
-                            </div>
+                        <div class="d-grid gap-2 mb-3">
+                            @if (User.IsInRole(UserRoles.Client))
+                            {
+                                <a asp-controller="Visits" asp-action="Create" asp-route-propertyId="@Model.Id" class="btn btn-outline-success rounded-pill fw-semibold">
+                                    <i class="bi bi-calendar2-check me-1"></i> Agendar visita opcional
+                                </a>
+                            }
+                            else if (User.Identity?.IsAuthenticated != true)
+                            {
+                                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Create", "Visits", new { propertyId = Model.Id })" class="btn btn-outline-success rounded-pill fw-semibold">
+                                    <i class="bi bi-calendar2-check me-1"></i> Agendar visita opcional
+                                </a>
+                            }
+                        </div>
 
-                            <input type="hidden" name="Location" value="@(string.IsNullOrWhiteSpace(Model.City) ? "Santo Domingo" : Model.City)" />
-
-                            <div>
-                                <label class="form-label small fw-bold text-dark" for="inquiryMessage">Mensaje <span class="text-secondary fw-normal">(opcional)</span></label>
-                                <textarea id="inquiryMessage" name="Message" class="form-control rounded-3 bg-light border" rows="2" placeholder="Me gustaría conocer fechas disponibles o agendar un recorrido..."></textarea>
-                            </div>
-
-                            <button type="submit" class="btn btn-success btn-lg rounded-pill fw-bold w-100 mt-2 shadow-sm">
-                                <i class="bi bi-chat-dots-fill me-1"></i> Contactar agente
+                        <div class="border-top pt-3">
+                            <button class="btn btn-link text-decoration-none text-secondary small fw-semibold p-0 w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#rentInquiryCollapse" aria-expanded="false">
+                                <span><i class="bi bi-chat-dots me-1 text-success"></i> ¿Prefieres consultar a un agente primero?</span>
+                                <i class="bi bi-chevron-down"></i>
                             </button>
-                        </form>
+                            <div class="collapse mt-3" id="rentInquiryCollapse">
+                                <form asp-controller="Home" asp-action="ContactAgent" method="post" class="d-grid gap-2.5">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="Intent" value="rent" />
+                                    <input type="hidden" name="PropertyId" value="@Model.Id" />
+                                    <input type="hidden" name="ReturnUrl" value="@Url.Action("Details", "Properties", new { id = Model.Id })" />
+
+                                    <div>
+                                        <label class="form-label small fw-bold text-dark" for="inquiryName">Nombre completo</label>
+                                        <input id="inquiryName" name="Name" value="@(User.Identity?.IsAuthenticated == true ? User.Identity.Name : "")" class="form-control rounded-pill bg-light border" placeholder="Tu nombre" required maxlength="120" />
+                                    </div>
+
+                                    <div>
+                                        <label class="form-label small fw-bold text-dark" for="inquiryPhone">Teléfono / WhatsApp</label>
+                                        <input id="inquiryPhone" name="PhoneNumber" type="tel" class="form-control rounded-pill bg-light border" placeholder="(809) 000-0000" required maxlength="40" />
+                                    </div>
+
+                                    <div>
+                                        <label class="form-label small fw-bold text-dark" for="inquiryEmail">Correo electrónico</label>
+                                        <input id="inquiryEmail" name="Email" type="email" value="@(User.Identity?.IsAuthenticated == true ? User.FindFirstValue(ClaimTypes.Email) : "")" class="form-control rounded-pill bg-light border" placeholder="tucorreo@ejemplo.com" required maxlength="254" />
+                                    </div>
+
+                                    <input type="hidden" name="Location" value="@(string.IsNullOrWhiteSpace(Model.City) ? "Santo Domingo" : Model.City)" />
+
+                                    <div>
+                                        <label class="form-label small fw-bold text-dark" for="inquiryMessage">Mensaje <span class="text-secondary fw-normal">(opcional)</span></label>
+                                        <textarea id="inquiryMessage" name="Message" class="form-control rounded-3 bg-light border" rows="2" placeholder="Tengo una duda antes de reservar..."></textarea>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-outline-dark rounded-pill fw-semibold w-100 mt-1">
+                                        Enviar consulta al agente
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
                     }
                     else
                     {
@@ -363,3 +474,52 @@
         </div>
     </div>
 </div>
+
+@if (!isSale && !isSold && price.HasValue)
+{
+    @section Scripts {
+        <script>
+            (() => {
+                const startInput = document.getElementById('rentStartDate');
+                const endInput = document.getElementById('rentEndDate');
+                const box = document.getElementById('rentEstimateBox');
+                const nightsLabel = document.getElementById('rentNightsLabel');
+                const totalLabel = document.getElementById('rentTotalLabel');
+                if (!startInput || !endInput || !box) return;
+
+                const unitPrice = @price.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                const today = new Date().toISOString().slice(0, 10);
+                startInput.min = today;
+                endInput.min = today;
+
+                const updateEstimate = () => {
+                    if (!startInput.value || !endInput.value) {
+                        box.classList.add('d-none');
+                        return;
+                    }
+                    const start = new Date(startInput.value + 'T00:00:00');
+                    const end = new Date(endInput.value + 'T00:00:00');
+                    const nights = Math.round((end - start) / 86400000);
+                    if (nights <= 0) {
+                        box.classList.add('d-none');
+                        return;
+                    }
+                    const total = nights * unitPrice;
+                    nightsLabel.textContent = `${nights} ${nights === 1 ? 'noche' : 'noches'} × $${unitPrice.toLocaleString('en-US')}`;
+                    totalLabel.textContent = `$${total.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+                    box.classList.remove('d-none');
+                };
+
+                startInput.addEventListener('change', () => {
+                    if (startInput.value) {
+                        const nextDay = new Date(startInput.value + 'T00:00:00');
+                        nextDay.setDate(nextDay.getDate() + 1);
+                        endInput.min = nextDay.toISOString().slice(0, 10);
+                    }
+                    updateEstimate();
+                });
+                endInput.addEventListener('change', updateEstimate);
+            })();
+        </script>
+    }
+}

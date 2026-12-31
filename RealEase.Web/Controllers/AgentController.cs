@@ -145,11 +145,10 @@ namespace RealEase.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> Visits(CancellationToken cancellationToken)
         {
-            var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            Guid.TryParse(userIdValue, out var agentId);
             var isAdmin = User.IsInRole(UserRoles.Admin);
 
             List<VisitDto> allVisits = new();
+            Dictionary<long, PropertyDto> propertyMap = new();
             try
             {
                 allVisits = await _api.GetVisitsAsync(cancellationToken);
@@ -159,16 +158,30 @@ namespace RealEase.Web.Controllers
                 _logger.LogWarning(ex, "No se pudieron obtener visitas para la agenda del agente.");
             }
 
-            // Admins see all; agents see only visits where their properties are involved
-            // Since VisitDto may not have an AgentId, we show all to agents (filtered by upcoming)
+            try
+            {
+                var properties = isAdmin
+                    ? await _api.GetPropertiesAsync(cancellationToken)
+                    : await _api.GetAgentPropertiesAsync(cancellationToken);
+                propertyMap = properties.ToDictionary(p => p.Id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "No se pudieron obtener propiedades para enriquecer la agenda de visitas.");
+            }
+
             var now = DateTime.UtcNow;
             var upcoming = allVisits
-                .Where(v => v.VisitDate >= now && !string.Equals(v.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                .Where(v => v.VisitDate >= now &&
+                            !string.Equals(v.Status, VisitStatuses.Cancelled, StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(v.Status, VisitStatuses.Completed, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(v => v.VisitDate)
                 .ToList();
 
             var past = allVisits
-                .Where(v => v.VisitDate < now || string.Equals(v.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                .Where(v => v.VisitDate < now ||
+                            string.Equals(v.Status, VisitStatuses.Cancelled, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(v.Status, VisitStatuses.Completed, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(v => v.VisitDate)
                 .ToList();
 
@@ -176,8 +189,58 @@ namespace RealEase.Web.Controllers
             ViewData["PastVisits"] = past;
             ViewData["TotalCount"] = allVisits.Count;
             ViewData["UpcomingCount"] = upcoming.Count;
+            ViewData["PropertyMap"] = propertyMap;
 
             return View(allVisits);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateVisitStatus(
+            long id,
+            string status,
+            CancellationToken cancellationToken)
+        {
+            var normalizedStatus = VisitStatuses.Normalize(status);
+            if (normalizedStatus is null)
+            {
+                TempData["Error"] = "Estado de visita no válido.";
+                return RedirectToAction(nameof(Visits));
+            }
+
+            try
+            {
+                var existing = await _api.GetVisitAsync(id, cancellationToken);
+                if (existing is null)
+                {
+                    TempData["Error"] = "No se encontró la visita.";
+                    return RedirectToAction(nameof(Visits));
+                }
+
+                existing.Status = normalizedStatus;
+                await _api.PutAsync("api/Visits", existing, cancellationToken);
+                TempData["Success"] = normalizedStatus switch
+                {
+                    VisitStatuses.Confirmed => "Visita confirmada correctamente.",
+                    VisitStatuses.Completed => "Visita marcada como completada. Ya puedes crear el contrato.",
+                    VisitStatuses.Cancelled => "Visita cancelada.",
+                    _ => "Estado de visita actualizado."
+                };
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogWarning(ex, "No se pudo actualizar la visita {VisitId}.", id);
+                TempData["Error"] = string.IsNullOrWhiteSpace(ex.Message)
+                    ? "No se pudo actualizar el estado de la visita."
+                    : ex.Message;
+            }
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "La actualización de la visita {VisitId} excedió el tiempo de espera.", id);
+                TempData["Error"] = "El servicio tardó demasiado. Inténtalo de nuevo.";
+            }
+
+            return RedirectToAction(nameof(Visits));
         }
 
         [HttpPost]

@@ -51,7 +51,9 @@ namespace RealEase.Web.Controllers
             catch (HttpRequestException exception)
             {
                 _logger.LogWarning(exception, "No se pudo eliminar el contrato {ContractId} mediante la API.", id);
-                TempData["Error"] = "No se pudo eliminar el contrato. Comprueba si tiene pagos asociados.";
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo eliminar el contrato. Comprueba si tiene pagos asociados."
+                    : exception.Message;
             }
 
             return RedirectToAction(nameof(Index));
@@ -155,6 +157,56 @@ namespace RealEase.Web.Controllers
             }
 
             return RedirectToAction(nameof(Details), new { id = contractId });
+        }
+
+        [Authorize(Roles = UserRoles.Client)]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> InstantRent(
+            long propertyId,
+            DateTime startDate,
+            DateTime endDate,
+            bool acceptedTerms,
+            string? paymentMethod,
+            CancellationToken cancellationToken)
+        {
+            if (propertyId <= 0)
+                return RedirectToAction("Rent", "Home");
+
+            if (!acceptedTerms)
+            {
+                TempData["Error"] = "Debes aceptar las reglas de la propiedad y los términos de alquiler para reservar.";
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
+
+            if (endDate.Date <= startDate.Date)
+            {
+                TempData["Error"] = "La fecha de salida debe ser posterior a la fecha de entrada.";
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
+
+            try
+            {
+                var result = await _api.InstantRentAsync(propertyId, startDate, endDate, acceptedTerms, paymentMethod, cancellationToken);
+                TempData["Success"] = result.PaymentId.HasValue
+                    ? "¡Reserva confirmada y pago registrado! Quedó pendiente de verificación por el agente."
+                    : "¡Reserva creada! Ahora puedes completar tu pago desde el detalle.";
+                return RedirectToAction(nameof(Details), new { id = result.ContractId });
+            }
+            catch (HttpRequestException exception)
+            {
+                _logger.LogWarning(exception, "No se pudo completar la reserva rápida para la propiedad {PropertyId}.", propertyId);
+                TempData["Error"] = string.IsNullOrWhiteSpace(exception.Message)
+                    ? "No se pudo completar la reserva en este momento."
+                    : exception.Message;
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "La reserva rápida para la propiedad {PropertyId} excedió el tiempo de espera.", propertyId);
+                TempData["Error"] = "El servicio tardó demasiado. Inténtalo nuevamente.";
+                return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
         }
 
         [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Agent)]

@@ -193,12 +193,21 @@
                                     }
                                     @if (User.IsInRole(UserRoles.Admin))
                                     {
-                                        <form asp-action="DeleteFromApi" asp-route-id="@contract.Id" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este contrato?');">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Eliminar">
+                                        if (normStatus == ContractStatuses.Pending)
+                                        {
+                                            <form asp-action="DeleteFromApi" asp-route-id="@contract.Id" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar este contrato pendiente sin pagos?');">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Eliminar contrato pendiente">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 opacity-50" disabled title="Solo se pueden eliminar contratos pendientes sin pagos asociados. Usa Editar para cancelar.">
                                                 <i class="bi bi-trash"></i>
                                             </button>
-                                        </form>
+                                        }
                                     }
                                 </div>
                             </td>

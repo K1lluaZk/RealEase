@@ -105,10 +105,23 @@ namespace RealEase.Web.Controllers
             var property = await _api.GetPropertyAsync(propertyId, cancellationToken);
             if (property is null)
                 return NotFound();
-            if (!string.Equals(property.ListingType, "sale", StringComparison.OrdinalIgnoreCase))
+            if (PropertyStatuses.Normalize(property.Status) == PropertyStatuses.Sold)
+            {
+                TempData["Error"] = "Esta propiedad ya fue vendida y no admite visitas.";
                 return RedirectToAction("Details", "Properties", new { id = propertyId });
+            }
 
             ViewData["PropertyTitle"] = property.Title;
+            ViewData["ListingType"] = property.ListingType;
+            try
+            {
+                ViewData["BookedDates"] = await _api.GetBookedDatesAsync(propertyId, cancellationToken);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(exception, "No se pudieron cargar las fechas ocupadas para la propiedad {PropertyId}.", propertyId);
+                ViewData["BookedDates"] = new List<RealEase.Application.Dtos.Contract.BookedDateRangeDto>();
+            }
             return View(new RealEase.Domain.Entities.Visit
             {
                 PropertyId = propertyId,
